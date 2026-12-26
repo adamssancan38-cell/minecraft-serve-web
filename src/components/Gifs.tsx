@@ -7,6 +7,17 @@ type Item = { id: string; sound: boolean };
 type Data = { image: string; audio: string | null };
 const seen = new Map<string, Data>();
 
+// Mientras un sonido está sonando, tocarlo otra vez no lo repite encima
+const playing = new Set<string>();
+function play(id: string, src: string) {
+  if (playing.has(id)) return;
+  playing.add(id);
+  const a = new Audio(src);
+  const free = () => { playing.delete(id); };
+  a.onended = a.onerror = a.onpause = free;
+  a.play().catch(free);
+}
+
 export function Gif({ id, small, onPick }: { id: string; small?: boolean; onPick?: () => void }) {
   const [g, setG] = useState<Data | null | undefined>(seen.get(id));
   useEffect(() => {
@@ -19,7 +30,7 @@ export function Gif({ id, small, onPick }: { id: string; small?: boolean; onPick
   if (g === null) return <span className="text-muted text-sm italic">GIF no disponible</span>;
   if (!g) return <span className="text-muted text-sm">Cargando GIF…</span>;
   return (
-    <button type="button" className="relative block" onClick={() => (onPick ? onPick() : g.audio && new Audio(g.audio).play())}>
+    <button type="button" className="relative block" onClick={() => (onPick ? onPick() : g.audio && play(id, g.audio))}>
       <img src={g.image} alt="Imagen dañada: crea el GIF otra vez" className={small ? "h-20 w-20 rounded-lg object-cover" : "h-40 w-40 rounded-lg"} />
       {g.audio && <span className="absolute bottom-1 right-1 rounded-full bg-black/70 px-1 text-xs">🔊</span>}
     </button>
@@ -170,6 +181,31 @@ async function makeGif(src: string, start: number, secs: number, sound: boolean,
   } finally { close(v); await ctx?.close(); }
 }
 
+// Revisa cada archivo contra los límites que WhatsApp publica
+async function check(g: Data, n: number) {
+  const bytes = async (url: string) => new Uint8Array(await (await fetch(url)).arrayBuffer());
+  const mark = (ok: boolean) => (ok ? "bien" : "MAL");
+  const f = await bytes(g.image);
+  const num = (at: number, size: number) => f.slice(at, at + size).reduce((t, b, i) => t + b * 256 ** i, 0);
+  const tag = (at: number) => String.fromCharCode(...f.slice(at, at + 4));
+  let w = 0, h = 0, frames = 0, total = 0, min = Infinity;
+  for (let at = 12; at + 8 <= f.length; at += 8 + num(at + 4, 4) + (num(at + 4, 4) % 2)) {
+    if (tag(at) === "VP8X") { w = num(at + 12, 3) + 1; h = num(at + 15, 3) + 1; }
+    if (tag(at) === "ANMF") { const ms = num(at + 20, 3); frames++; total += ms; min = Math.min(min, ms); }
+  }
+  let text = `GIF ${n}: ${(f.length / 1024).toFixed(0)} KB ${mark(f.length <= 500 * 1024)}, ${w}x${h} ${mark(w === 512 && h === 512)}, ${frames} cuadros ${mark(frames > 1 && min >= 8)}, ${total} ms ${mark(total <= 10000)}`;
+  if (!g.audio) return text + ", sin audio";
+  const a = await bytes(g.audio);
+  text += `\n  Audio: ${g.audio.slice(5, g.audio.indexOf(";"))}, ${(a.length / 1024).toFixed(0)} KB`;
+  const ctx = new AudioContext();
+  try {
+    const d = await ctx.decodeAudioData(a.buffer);
+    text += `, ${d.duration.toFixed(2)} s ${mark(d.duration <= 10)}, canales: ${d.numberOfChannels}`;
+  } catch { text += ", no se pudo leer MAL"; }
+  await ctx.close();
+  return text;
+}
+
 export function GifStudio() {
   const { items, reload } = useMine();
   const [src, setSrc] = useState("");
@@ -188,6 +224,8 @@ export function GifStudio() {
   const [picked, setPicked] = useState<string[]>([]);
   const [kind, setKind] = useState(false); // true: con audio
   const [apk, setApk] = useState(false);
+  const [mute, setMute] = useState(false);
+  const [report, setReport] = useState("");
   useEffect(() => setApk("Stickers" in window), []);
   const max = kind ? 25 : 30;
   function toggle(id: string, s: boolean) {
@@ -195,16 +233,17 @@ export function GifStudio() {
     setPicked((p) => p.includes(id) ? p.filter((x) => x !== id) : p.length < max ? [...p, id] : p);
   }
   async function addPack() {
-    setBusy(true); setNote("Preparando el paquete…");
+    setBusy(true); setNote("Preparando el paquete…"); setReport("");
     try {
       const stickers = await Promise.all(picked.map(async (id) => {
         const r = await fetch("/api/gifs?id=" + id);
         if (!r.ok) throw new Error("Un GIF ya no está disponible.");
         return r.json();
       }));
+      const lines = await Promise.all(stickers.map((g, i) => check(g, i + 1).catch(() => `GIF ${i + 1}: no se pudo revisar`)));
+      setReport([`Diagnóstico${mute ? " (enviado sin sonido)" : ""}`, ...lines, navigator.userAgent.match(/Android [^;)]+/)?.[0] ?? ""].join("\n"));
       const app = (window as unknown as { Stickers: { addPack(json: string): string } }).Stickers;
-      setNote(app.addPack(JSON.stringify({ name: kind ? "Papupanas con audio" : "Papupanas", stickers })) || "Confirma en WhatsApp.");
-      setPicked([]);
+      setNote(app.addPack(JSON.stringify({ name: kind ? "Papupanas con audio" : "Papupanas", stickers: mute ? stickers.map((g) => ({ ...g, audio: null })) : stickers })) || "Confirma en WhatsApp.");
     } catch (e) { setNote(e instanceof Error ? e.message : "No se pudo preparar."); }
     setBusy(false);
   }
@@ -241,9 +280,11 @@ export function GifStudio() {
       {note && <p role="status" className="text-sm">{note}</p>}
       <div className="space-y-2 text-sm">
         <p>Toca los GIF para elegirlos: {picked.length} de {max} (mínimo 3).</p>
+        {apk && <label className="flex gap-2"><input type="checkbox" checked={mute} onChange={(e) => setMute(e.target.checked)} />Probar sin sonido</label>}
         {apk ? <button type="button" disabled={busy || picked.length < 3} className="w-full rounded-full bg-grass py-3 font-bold text-ink disabled:opacity-50" onClick={addPack}>Agregar a WhatsApp</button>
           : <p className="text-muted text-xs">Para agregarlos a WhatsApp usa la app v0.5.</p>}
       </div>
+      {report && <pre className="whitespace-pre-wrap rounded-lg bg-black/70 p-3 text-xs">{report}</pre>}
       {[false, true].map((s) => (
         <section key={String(s)}>
           <h3 className="mb-2 font-bold">{s ? "GIF con audio" : "GIF"} ({items.filter((i) => i.sound === s).length})</h3>
