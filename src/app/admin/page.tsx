@@ -1,0 +1,62 @@
+"use client";
+import { useCallback, useEffect, useState } from "react";
+type M = { id: string; name: string; message: string; ip: string | null; userId: string | null; createdAt: string; file: boolean; admin: boolean; bot: boolean };
+type Data = { messages: M[]; users: number; bans: { value: string; label: string }[]; chats: { from: string; to: string; total: number }[]; mail: boolean };
+const btn = "rounded-md border border-line px-3 py-1 text-sm hover:border-grass";
+
+export default function Admin() {
+  const [data, setData] = useState<Data | null>(null);
+  const [error, setError] = useState("");
+  const [filter, setFilter] = useState("Todos");
+  const [confirming, setConfirming] = useState(false);
+  const load = useCallback(async () => {
+    const r = await fetch("/api/admin");
+    const d = await r.json().catch(() => ({ error: "El servidor no respondió." }));
+    if (r.ok) { setData(d); setError(""); } else setError(d.error);
+  }, []);
+  useEffect(() => { load(); const t = setInterval(load, 10000); return () => clearInterval(t); }, [load]);
+  async function act(body: object) {
+    const r = await fetch("/api/admin", { method: "POST", body: JSON.stringify(body) });
+    if (!r.ok) return alert((await r.json().catch(() => ({}))).error || "No se pudo.");
+    load();
+  }
+  const shown = data?.messages.filter((m) => filter === "Todos" || (filter === "Anónimos" ? !m.userId : filter === "Registrados" ? !!m.userId : m.bot)) ?? [];
+  return (
+    <main className="mx-auto max-w-3xl space-y-5 p-4">
+      <h1>Panel del administrador</h1>
+      <a href="/" className="underline">Volver al sitio</a>
+      {error && <p role="alert" className="text-red-300">{error}</p>}
+      {data && <>
+        <p>Base de datos: funcionando. Correo: {data.mail ? "configurado" : "sin configurar"}. Usuarios registrados: {data.users}. Bloqueos: {data.bans.length}.</p>
+        <div className="flex flex-wrap gap-2">
+          {["Todos", "Registrados", "Anónimos", "Posibles bots"].map((f) => <button key={f} className={btn} aria-pressed={filter === f} style={filter === f ? { borderColor: "var(--color-grass)" } : undefined} onClick={() => setFilter(f)}>{f}</button>)}
+          {confirming
+            ? <><button className={btn + " text-red-300"} onClick={() => { act({ clear: true }); setConfirming(false); }}>Sí, borrar todo el foro</button><button className={btn} onClick={() => setConfirming(false)}>Cancelar</button></>
+            : <button className={btn + " text-red-300"} onClick={() => setConfirming(true)}>Vaciar foro</button>}
+        </div>
+        <ul className="space-y-2">
+          {shown.map((m) => (
+            <li key={m.id} className="space-y-1 rounded-md border border-line p-3">
+              <p className="text-sm"><strong>{m.name}</strong> ({m.admin ? "administrador" : m.userId ? "registrado" : "anónimo"}){m.bot && <span className="text-amber-300"> posible bot</span>}
+                <span className="text-muted"> {new Date(m.createdAt).toLocaleString("es-EC")}, IP {m.ip || "no registrada"}</span></p>
+              <p className="whitespace-pre-wrap break-words">{m.message}</p>
+              <div className="flex flex-wrap gap-2">
+                {m.file && <a className={btn} href={`/api/comments/${m.id}/image`} target="_blank">Ver adjunto</a>}
+                <button className={btn} onClick={() => act({ remove: m.id })}>Borrar</button>
+                {!m.admin && m.ip && <button className={btn} onClick={() => act({ ban: m.ip, label: `IP de ${m.name}` })}>Bloquear IP</button>}
+                {!m.admin && m.userId && <button className={btn} onClick={() => act({ ban: m.userId, label: `Cuenta de ${m.name}` })}>Bloquear cuenta</button>}
+              </div>
+            </li>
+          ))}
+          {!shown.length && <li className="text-muted">No hay mensajes en esta vista.</li>}
+        </ul>
+        <h2>Bloqueados</h2>
+        {data.bans.map((b) => <p key={b.value} className="flex items-center gap-2">{b.label} <button className={btn} onClick={() => act({ unban: b.value })}>Desbloquear</button></p>)}
+        {!data.bans.length && <p className="text-muted">Nadie bloqueado.</p>}
+        <h2>Actividad en chats privados</h2>
+        {data.chats.map((c) => <p key={c.from + c.to}>{c.from} a {c.to}: {c.total} mensajes</p>)}
+        {!data.chats.length && <p className="text-muted">Sin actividad.</p>}
+      </>}
+    </main>
+  );
+}

@@ -1,6 +1,6 @@
 import { pool } from "@/db";
 import { invite, inviteOld } from "@/lib/invite";
-import { getCookie, hash, limited, prepare, setCookie } from "@/lib/server";
+import { adminEmail, getCookie, hash, limited, prepare, setCookie } from "@/lib/server";
 export const dynamic = "force-dynamic";
 const fail = (error: string, status = 400) => Response.json({ error }, { status });
 
@@ -44,5 +44,5 @@ export async function POST(req: Request) {
   // Sus mensajes anteriores pasan a la cuenta verificada
   const anon = await getCookie("anon");
   await pool.query("UPDATE comments SET user_id = $1, expires_at = NULL, anon_id = NULL WHERE user_id IS NULL AND (lower(email) = $2 OR anon_id = $3)", [user.id, i.email, anon]);
-  return Response.json({ message: "Listo. Tu contraseña quedó guardada." });
+  return Response.json({ message: "Listo. Tu contraseña quedó guardada.", next: i.email === adminEmail() ? "/admin" : "/" });
 }

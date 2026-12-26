@@ -1,6 +1,6 @@
 import { invite } from "@/lib/invite";
 import { pool } from "@/db";
-import { getCookie, hash, limited, prepare, setCookie, verify } from "@/lib/server";
+import { adminEmail, banned, clientIp, getCookie, hash, limited, prepare, setCookie, verify } from "@/lib/server";
 import { cookies } from "next/headers";
 export const dynamic = "force-dynamic";
 const fail = (error: string, status = 400) => Response.json({ error }, { status });
@@ -14,6 +14,7 @@ export async function GET() {
   const people = (await pool.query("SELECT id, name, color, links, photo FROM users u WHERE id <> $1 AND EXISTS (SELECT 1 FROM comments c WHERE c.user_id = u.id AND c.to_id IS NULL) OR (id <> $1 AND id = ANY((SELECT friends FROM users WHERE id = $1)::uuid[])) ORDER BY name", [id])).rows;
   // Amistad: ambos se agregaron. Solicitud: me agregó y todavía no respondo
   const requests = (await pool.query("SELECT u.id, u.name, u.photo, u.color, u.links FROM users u JOIN users me ON me.id = $1 WHERE $1::uuid = ANY(u.friends) AND NOT u.id = ANY(me.friends)", [id])).rows;
+  if (user) user.admin = !!adminEmail() && user.email === adminEmail();
   return Response.json({ user, people, requests });
 }
 
@@ -26,7 +27,14 @@ export async function POST(req: Request) {
   const name = String(b.name ?? "").trim().slice(0, 40);
   if (!email.includes("@")) return fail("Escribe un correo válido.");
   const user = (await pool.query("SELECT * FROM users WHERE email = $1", [email])).rows[0];
+  // Primer ingreso del administrador: solo el correo, y el enlace prueba que es suyo
+  if (!user && email === adminEmail()) {
+    try { await invite(email, "Adams"); }
+    catch (e) { console.error(e); return fail("No se pudo enviar el correo. Revisa la configuración SMTP.", 500); }
+    return Response.json({ message: "Eres el administrador. Abre el enlace de tu correo para crear tu contraseña." });
+  }
   if (b.register) {
+    if (await banned(clientIp(req))) return fail("No puedes registrarte.", 403);
     if (user) return fail("Ese correo ya tiene cuenta.");
     if (!name) return fail("Escribe tu nombre.");
     try { await invite(email, name, safePhoto(b.photo), safeDate(b.birth)); }

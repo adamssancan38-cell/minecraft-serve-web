@@ -11,6 +11,7 @@ export default function Verificar() {
     const r = await fetch("/api/verify", { method: "POST", body: JSON.stringify(token ? { token, password: value } : { adminKey: value }) });
     const d = await r.json().catch(() => ({}));
     setResult(d.message || d.error || "No se pudo completar.");
+    if (d.next) location.replace(d.next);
   }
   return (
     <main className="mx-auto max-w-sm space-y-4 p-6">

@@ -41,8 +41,22 @@ export async function prepare() {
     CREATE TABLE IF NOT EXISTS invites (email text PRIMARY KEY, name text NOT NULL, photo text, token text NOT NULL, expires_at timestamptz NOT NULL);
     ALTER TABLE invites ADD COLUMN IF NOT EXISTS day date, ADD COLUMN IF NOT EXISTS resends int NOT NULL DEFAULT 0;
     ALTER TABLE users ADD COLUMN IF NOT EXISTS birth date; ALTER TABLE invites ADD COLUMN IF NOT EXISTS birth date;
+    ALTER TABLE comments ADD COLUMN IF NOT EXISTS ip text;
+    CREATE TABLE IF NOT EXISTS bans (value text PRIMARY KEY, label text, created_at timestamptz NOT NULL DEFAULT now());
   `).catch((e) => { ready = null; throw e; });
   await ready;
   // Borrado permanente: mensajes anónimos vencidos y archivos con más de 24 h
   await pool.query("DELETE FROM comments WHERE expires_at < now(); UPDATE comments SET image = NULL WHERE media_expires_at < now()");
+}
+
+// El administrador es la cuenta verificada cuyo correo coincide con ADMIN_EMAIL
+export const adminEmail = () => (process.env.ADMIN_EMAIL ?? "").trim().toLowerCase();
+export const clientIp = (req: Request) => req.headers.get("x-real-ip") || req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "";
+export async function getAdmin() {
+  const id = await getCookie("uid");
+  if (!id || !adminEmail()) return null;
+  return (await pool.query("SELECT id FROM users WHERE id = $1 AND email = $2", [id, adminEmail()])).rowCount ? id : null;
+}
+export async function banned(ip: string, uid: string | null = null) {
+  return !!(await pool.query("SELECT 1 FROM bans WHERE value = $1 OR value = $2", [ip, uid])).rowCount;
 }

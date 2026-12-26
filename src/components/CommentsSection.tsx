@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-type Msg = { id: string; name: string; message: string; anon: boolean; temp: boolean; userId: string | null; kind: string; createdAt: string };
-type User = { id: string; name: string; email?: string; color?: string; links?: Record<string, string>; photo?: string | null; friends?: string[]; age?: number; birthday?: boolean; birth?: string };
+type Msg = { admin: boolean; id: string; name: string; message: string; anon: boolean; temp: boolean; userId: string | null; kind: string; createdAt: string };
+type User = { id: string; name: string; email?: string; color?: string; links?: Record<string, string>; photo?: string | null; friends?: string[]; age?: number; birthday?: boolean; birth?: string; admin?: boolean };
 // Recorta la foto a un cuadrado de 160 px antes de subirla
 async function shrink(file?: File) {
   if (!file) return null;
@@ -152,6 +152,7 @@ export default function CommentsSection() {
         <a href="#" className="flex items-center gap-2 font-bold">{user ? <Avatar u={user} /> : <img src="/img/creeper.png" alt="" className="h-7 w-7" />}Papupanas</a>
         <div className="flex flex-wrap items-center gap-2">
           <a href="#foro" className={btn}>Foro</a>
+          {user?.admin && <a href="/admin" className={btn}>Panel</a>}
           {user && [["friends", "Amigos"], ["requests", `Solicitudes (${requests.length})`], ["chat", "Chat"]].map(([k, label]) => (
             <button key={k} className={btn} aria-expanded={menu === k} onClick={() => setMenu(menu === k ? "" : k)}>{label}</button>
           ))}
@@ -247,6 +248,7 @@ export default function CommentsSection() {
       )}
 
       <form onSubmit={send} className="space-y-3">
+        <p className="text-sm text-muted">Para moderar el foro, el administrador puede ver la IP de cada mensaje público y bloquearla.</p>
         {!user && (
           <>
             <p className="rounded-md border border-amber-400/60 p-3 text-sm text-amber-200">Solo puedes enviar mensajes. Se verán durante 24 horas; si no creas una cuenta antes, perderás la conversación.</p>
@@ -289,8 +291,9 @@ export default function CommentsSection() {
                     )}
                   </span>
                 </span>
-              ) : <strong>{m.name}</strong>} <span className="text-muted">{new Date(m.createdAt).toLocaleString("es-EC")}{m.anon && ", anónimo"}{m.temp && ", se borra en 24 h"}</span></p>
+              ) : <strong>{m.name}</strong>}{m.admin && <span className="ml-2 rounded bg-grass px-2 py-0.5 text-xs font-bold text-black">Administrador del servidor</span>} <span className="text-muted">{new Date(m.createdAt).toLocaleString("es-EC")}{m.anon && ", anónimo"}{m.temp && ", se borra en 24 h"}</span></p>
               <p className="whitespace-pre-wrap break-words">{m.message}</p>
+              {user?.admin && !con && <button className="text-sm text-red-300 underline" onClick={async () => { await fetch("/api/admin", { method: "POST", body: JSON.stringify({ remove: m.id }) }); load(); }}>Borrar</button>}
               {m.kind === "image" && <img src={src} alt="Imagen adjunta" className="mt-2 max-h-72 max-w-full rounded" />}
               {m.kind === "audio" && <audio src={src} controls preload="none" className="mt-2 w-full" />}
               {m.kind === "video" && <video src={src} controls playsInline preload="metadata" className="mt-2 max-h-72 max-w-full rounded" />}
