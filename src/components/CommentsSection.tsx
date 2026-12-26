@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 type Msg = { id: string; name: string; message: string; anon: boolean; temp: boolean; userId: string | null; kind: string; createdAt: string };
-type User = { id: string; name: string; email?: string; color?: string; links?: Record<string, string>; photo?: string | null; friends?: string[] };
+type User = { id: string; name: string; email?: string; color?: string; links?: Record<string, string>; photo?: string | null; friends?: string[]; age?: number; birthday?: boolean; birth?: string };
 // Recorta la foto a un cuadrado de 160 px antes de subirla
 async function shrink(file?: File) {
   if (!file) return null;
@@ -40,7 +40,11 @@ export default function CommentsSection() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
-  const [auth, setAuth] = useState({ name: "", email: "", password: "", photo: null as string | null });
+  const [auth, setAuth] = useState({ name: "", email: "", password: "", photo: null as string | null, birth: "" });
+  const [panel, setPanel] = useState(false);
+  const [signup, setSignup] = useState(false);
+  const [menu, setMenu] = useState("");
+  const [requests, setRequests] = useState<User[]>([]);
   const rec = useRef<MediaRecorder | null>(null);
   const [recording, setRecording] = useState("");
 
@@ -48,6 +52,13 @@ export default function CommentsSection() {
   const [editing, setEditing] = useState<User | null>(null);
   useEffect(() => { document.documentElement.style.setProperty("--color-grass", user?.color || "#6fbf73"); }, [user]);
   const open = (id: string | null) => { if (user && id) setProfile(id === user.id ? user : people.find((p) => p.id === id) ?? null); };
+  // El sitio se encoge para dejar sitio al panel lateral
+  useEffect(() => { document.body.style.paddingRight = panel && !user && window.innerWidth > 700 ? "22rem" : ""; }, [panel, user]);
+  async function reject(id: string) {
+    await fetch("/api/auth", { method: "PUT", body: JSON.stringify({ reject: id }) });
+    session();
+  }
+  const friends = people.filter((p) => user?.friends?.includes(p.id) && !requests.some((r) => r.id === p.id));
   async function toggleFriend(id: string) {
     await fetch("/api/auth", { method: "PUT", body: JSON.stringify({ friend: id }) });
     session();
@@ -70,6 +81,7 @@ export default function CommentsSection() {
     const d = await r.json();
     setUser(d.user);
     setPeople(d.people);
+    setRequests(d.requests ?? []);
   }, []);
   useEffect(() => { session(); }, [session]);
   useEffect(() => { load(); const t = setInterval(load, 8000); return () => clearInterval(t); }, [load]);
@@ -136,15 +148,57 @@ export default function CommentsSection() {
 
   return (
     <div className="space-y-5">
-      <nav className="fixed inset-x-0 top-0 z-40 flex items-center justify-between gap-3 border-b border-line bg-ink/90 px-4 py-2 pt-[max(.5rem,env(safe-area-inset-top))] backdrop-blur">
-        <a href="#" className="flex items-center gap-2 font-bold"><img src="/img/creeper.png" alt="" className="h-7 w-7" />Papupanas</a>
-        <div className="flex items-center gap-2">
+      <nav className="fixed inset-x-0 top-0 z-40 flex flex-wrap items-center justify-between gap-3 border-b border-line bg-ink/90 px-4 py-2 pt-[max(.5rem,env(safe-area-inset-top))] backdrop-blur">
+        <a href="#" className="flex items-center gap-2 font-bold">{user ? <Avatar u={user} /> : <img src="/img/creeper.png" alt="" className="h-7 w-7" />}Papupanas</a>
+        <div className="flex flex-wrap items-center gap-2">
           <a href="#foro" className={btn}>Foro</a>
+          {user && [["friends", "Amigos"], ["requests", `Solicitudes (${requests.length})`], ["chat", "Chat"]].map(([k, label]) => (
+            <button key={k} className={btn} aria-expanded={menu === k} onClick={() => setMenu(menu === k ? "" : k)}>{label}</button>
+          ))}
           {user ? (
-            <button className="flex items-center gap-2" onClick={() => setEditing({ ...user })}><Avatar u={user} /><span className="hidden sm:inline">{user.name}</span></button>
-          ) : <a href="#foro" className={btn}>Iniciar sesión</a>}
+            <button className="flex items-center gap-2" onClick={() => setEditing({ ...user })}><Avatar u={user} /><span className="hidden sm:inline">{user.name}</span><span className="text-sm underline">Editar perfil</span></button>
+          ) : <button className={btn} onClick={() => setPanel(true)}>Iniciar sesión</button>}
         </div>
+        {user && menu && (
+          <div className="pop absolute right-2 top-full max-h-80 w-72 space-y-2 overflow-y-auto rounded-md border border-line bg-ink p-3">
+            {(menu === "requests" ? requests : menu === "friends" ? friends : people).map((p) => (
+              <div key={p.id} className="flex items-center gap-2">
+                <Avatar u={p} /><span className="flex-1 truncate">{p.name}</span>
+                {menu === "requests" ? (
+                  <><button className={btn} onClick={() => toggleFriend(p.id)}>Aceptar</button><button className={btn} onClick={() => reject(p.id)}>No</button></>
+                ) : (
+                  <button className={btn} onClick={() => { setList([]); setCon(p.id); setMenu(""); location.hash = "foro"; }}>Escribir</button>
+                )}
+              </div>
+            ))}
+            {!(menu === "requests" ? requests : menu === "friends" ? friends : people).length && <p className="text-sm text-muted">Nada por ahora.</p>}
+          </div>
+        )}
       </nav>
+
+      {user?.birthday && <p role="status" className="pop rounded-md border border-grass p-4 text-center font-bold">¡Feliz cumpleaños, {user.name}! Cumples {user.age} años.</p>}
+
+      {panel && !user && (
+        <aside className="pop fixed inset-y-0 right-0 z-50 w-full space-y-3 overflow-y-auto border-l border-line bg-ink p-5 sm:w-[22rem]">
+          <h3>{signup ? "Crear cuenta" : "Iniciar sesión"}</h3>
+          {signup && <input className={box} placeholder="Nombre" value={auth.name} onChange={(e) => setAuth({ ...auth, name: e.target.value })} />}
+          <input className={box} type="email" placeholder="Correo electrónico" value={auth.email} onChange={(e) => setAuth({ ...auth, email: e.target.value })} />
+          {signup ? (
+            <>
+              <label className="block text-sm">Fecha de nacimiento<input className={box} type="date" value={auth.birth} onChange={(e) => setAuth({ ...auth, birth: e.target.value })} /></label>
+              <PhotoInput onPick={(photo) => setAuth((a) => ({ ...a, photo }))} />
+              {auth.photo && <img src={auth.photo} alt="Vista previa de tu foto" className="h-24 w-24 rounded-md object-cover" />}
+              <p className="text-sm text-muted">Crearás tu contraseña desde el enlace que te llegue al correo.</p>
+            </>
+          ) : <input className={box} type="password" placeholder="Contraseña" value={auth.password} onChange={(e) => setAuth({ ...auth, password: e.target.value })} />}
+          {notice && <p role="status" className="text-sm text-grass">{notice}</p>}
+          {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+          <button className={btn + " w-full"} disabled={busy || (signup && !auth.birth)} onClick={() => enter(signup)}>{signup ? "Enviar enlace" : "Entrar"}</button>
+          <button className={btn + " w-full"} disabled={busy || !auth.email} onClick={() => post("/api/verify", signup ? { resend: auth.email } : { forgot: auth.email })}>{signup ? "Reenviar enlace" : "Olvidé mi contraseña"}</button>
+          <button className="block underline" onClick={() => { setSignup(!signup); setError(""); setNotice(""); }}>{signup ? "Ya tengo cuenta" : "Crear cuenta nueva"}</button>
+          <button className="block underline" onClick={() => setPanel(false)}>Cerrar</button>
+        </aside>
+      )}
 
       {(editing || profile) && (
         <div className="pop fixed inset-0 z-50 grid place-items-center bg-black/70 p-4" role="dialog" aria-modal="true">
@@ -153,6 +207,7 @@ export default function CommentsSection() {
             {editing ? (
               <>
                 <PhotoInput onPick={(photo) => photo && setEditing((v) => v && { ...v, photo })} />
+                <label className="block text-sm">Fecha de nacimiento<input className={box} type="date" value={editing.birth ?? ""} onChange={(e) => setEditing({ ...editing, birth: e.target.value })} /></label>
                 <label className="flex items-center justify-between">Color de tu interfaz
                   <input type="color" value={editing.color || "#6fbf73"} onChange={(e) => setEditing({ ...editing, color: e.target.value })} />
                 </label>
@@ -188,35 +243,7 @@ export default function CommentsSection() {
           <button className={btn} onClick={async () => { await fetch("/api/auth", { method: "DELETE" }); setUser(null); setCon(""); }}>Cerrar sesión</button>
         </div>
       ) : (
-        <details className="rounded-md border border-line p-3">
-          <summary className="cursor-pointer">Crear cuenta o iniciar sesión</summary>
-          <div className="mt-3 grid gap-2 sm:grid-cols-3">
-            {(["name", "email", "password"] as const).map((k) => (
-              <input key={k} className={box} type={k === "name" ? "text" : k} value={auth[k]} onChange={(e) => setAuth({ ...auth, [k]: e.target.value })}
-                placeholder={{ name: "Nombre (cuenta nueva)", email: "Correo", password: "Contraseña (para iniciar sesión)" }[k]} />
-            ))}
-          </div>
-          <div className="mt-2"><PhotoInput onPick={(photo) => setAuth((a) => ({ ...a, photo }))} /></div>
-          {notice && <p role="status" className="mt-2 text-sm text-grass">{notice}</p>}
-          {error && <p role="alert" className="mt-2 text-sm text-red-300">{error}</p>}
-          <div className="mt-2 flex gap-2">
-            <button className={btn} disabled={busy} onClick={() => enter(true)}>Crear cuenta</button>
-            <button className={btn} disabled={busy} onClick={() => enter(false)}>Iniciar sesión</button>
-            <button className={btn} disabled={busy || !auth.email} onClick={() => post("/api/verify", { resend: auth.email })}>Reenviar enlace</button>
-          </div>
-        </details>
-      )}
-
-      {user && (
-        <section className="rounded-md border border-line p-3">
-          <h3 className="mb-2">Amigos</h3>
-          <div className="flex flex-wrap gap-2">
-            {people.filter((p) => user.friends?.includes(p.id)).map((p) => (
-              <button key={p.id} className={btn + " flex items-center gap-2"} onClick={() => open(p.id)}><Avatar u={p} />{p.name}</button>
-            ))}
-            {!user.friends?.length && <p className="text-sm text-muted">Aún no tienes amigos agregados. Toca un nombre en el foro para agregarlo.</p>}
-          </div>
-        </section>
+        <button className={btn} onClick={() => setPanel(true)}>Crear cuenta o iniciar sesión</button>
       )}
 
       <form onSubmit={send} className="space-y-3">

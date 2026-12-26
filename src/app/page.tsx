@@ -231,7 +231,7 @@ export default function Home() {
             </span></p>
 
             <div
-              className="reveal lift rounded-lg p-6 bg-[#171d19] border border-[#2f3a33]"
+              className="rounded-lg p-6 bg-[#171d19] border border-[#2f3a33]"
             >
               <CommentsSection />
             </div>

@@ -15,7 +15,7 @@ export default function Verificar() {
   return (
     <main className="mx-auto max-w-sm space-y-4 p-6">
       <h1>Verificación</h1>
-      <p>Crea tu contraseña para confirmar la cuenta. El administrador escribe aquí su clave para enviar las invitaciones.</p>
+      <p>Escribe tu nueva contraseña para confirmar o recuperar la cuenta. El administrador escribe aquí su clave para enviar las invitaciones.</p>
       <form onSubmit={send} className="space-y-3">
         <input type="password" required aria-label="Contraseña o clave" value={value} onChange={(e) => setValue(e.target.value)} className="w-full rounded-md border border-line bg-ink px-3 py-2" />
         <button className="w-full rounded-md bg-grass py-3 font-semibold text-black">Confirmar</button>

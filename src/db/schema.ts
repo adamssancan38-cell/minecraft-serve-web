@@ -20,6 +20,7 @@ export const users = pgTable("users", {
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
   password: text("password").notNull(),
+  birth: date("birth"),
   color: text("color"),
   links: jsonb("links"),
   photo: text("photo"),
@@ -32,6 +33,7 @@ export const invites = pgTable("invites", {
   photo: text("photo"),
   token: text("token").notNull(),
   day: date("day"),
+  birth: date("birth"),
   resends: integer("resends").notNull().default(0),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 });

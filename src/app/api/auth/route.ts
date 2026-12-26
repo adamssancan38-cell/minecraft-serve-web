@@ -9,10 +9,12 @@ export async function GET() {
   await prepare();
   const id = await getCookie("uid");
   if (!id) return Response.json({ user: null, people: [] });
-  const user = (await pool.query("SELECT id, name, email, color, links, photo, friends FROM users WHERE id = $1", [id])).rows[0] ?? null;
+  const user = (await pool.query("SELECT id, name, email, color, links, photo, friends, date_part('year', age(birth)) AS age, to_char(birth, 'MM-DD') = to_char(now() AT TIME ZONE 'America/Guayaquil', 'MM-DD') AS birthday FROM users WHERE id = $1", [id])).rows[0] ?? null;
   // Solo personas registradas que han escrito en el foro
   const people = (await pool.query("SELECT id, name, color, links, photo FROM users u WHERE id <> $1 AND EXISTS (SELECT 1 FROM comments c WHERE c.user_id = u.id AND c.to_id IS NULL) OR (id <> $1 AND id = ANY((SELECT friends FROM users WHERE id = $1)::uuid[])) ORDER BY name", [id])).rows;
-  return Response.json({ user, people });
+  // Amistad: ambos se agregaron. Solicitud: me agregó y todavía no respondo
+  const requests = (await pool.query("SELECT u.id, u.name, u.photo, u.color, u.links FROM users u JOIN users me ON me.id = $1 WHERE $1::uuid = ANY(u.friends) AND NOT u.id = ANY(me.friends)", [id])).rows;
+  return Response.json({ user, people, requests });
 }
 
 export async function POST(req: Request) {
@@ -27,7 +29,7 @@ export async function POST(req: Request) {
   if (b.register) {
     if (user) return fail("Ese correo ya tiene cuenta.");
     if (!name) return fail("Escribe tu nombre.");
-    try { await invite(email, name, safePhoto(b.photo)); }
+    try { await invite(email, name, safePhoto(b.photo), safeDate(b.birth)); }
     catch (e) { console.error(e); return fail("No se pudo enviar el correo. Intenta más tarde.", 500); }
     return Response.json({ message: "Revisa tu correo (y el spam). El enlace dura 2 días." });
   }
@@ -51,6 +53,10 @@ export async function PUT(req: Request) {
   const id = await getCookie("uid");
   if (!id) return fail("Inicia sesión.", 401);
   const b = await req.json();
+  if (b.reject) {
+    await pool.query("UPDATE users SET friends = array_remove(friends, $1::uuid) WHERE id = $2", [id, b.reject]);
+    return Response.json({ ok: true });
+  }
   if (b.friend) {
     await pool.query("UPDATE users SET friends = CASE WHEN $2::uuid = ANY(friends) THEN array_remove(friends, $2::uuid) ELSE array_append(friends, $2::uuid) END WHERE id = $1 AND id <> $2::uuid", [id, b.friend]);
     return Response.json({ ok: true });
@@ -64,10 +70,14 @@ export async function PUT(req: Request) {
     links[site] = url.href;
   }
   const color = /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : null;
-  await pool.query("UPDATE users SET color = $1, links = $2, photo = $3 WHERE id = $4", [color, JSON.stringify(links), safePhoto(b.photo), id]);
+  await pool.query("UPDATE users SET color = $1, links = $2, photo = $3, birth = COALESCE($5, birth) WHERE id = $4", [color, JSON.stringify(links), safePhoto(b.photo), id, safeDate(b.birth)]);
   return Response.json({ ok: true });
 }
 
 function safePhoto(v: unknown) {
   return typeof v === "string" && v.length < 60000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(v) ? v : null;
+}
+
+function safeDate(v: unknown) {
+  return typeof v === "string" && /^(19|20)\d\d-\d\d-\d\d$/.test(v) && !isNaN(Date.parse(v)) && Date.parse(v) < Date.now() ? v : null;
 }
