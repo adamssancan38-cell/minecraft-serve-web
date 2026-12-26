@@ -1,4 +1,5 @@
 "use client";
+import { Gif, GifPicker, GifStudio } from "@/components/Gifs";
 // Vista de chat minimalista que usa la app Android; comparte servidor y cuentas con la web
 import { useCallback, useEffect, useRef, useState } from "react";
 type Msg = { id: string; name: string; message: string; kind: string; createdAt: string; mine: boolean; admin: boolean };
@@ -59,6 +60,7 @@ export default function AppChat() {
   const [ready, setReady] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [perfil, setPerfil] = useState(false);
+  const [gifs, setGifs] = useState(false);
   const [menu, setMenu] = useState(false);
   const [search, setSearch] = useState("");
   const [links, setLinks] = useState<Record<string, string> | null>(null);
@@ -97,6 +99,8 @@ export default function AppChat() {
   actual.current = con;
   const cache = useRef<Record<string, Msg[]>>({});
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const pending = useRef("");
   const [secs, setSecs] = useState(0);
   const [paused, setPaused] = useState(false);
   const [attach, setAttach] = useState(false);
@@ -120,19 +124,25 @@ export default function AppChat() {
   }, [camera]);
 
   const session = useCallback(async () => {
-    const r = await fetch("/api/auth", { cache: "no-store" }).catch(() => null);
+    const r = await fetch("/api/auth", { cache: "no-store", signal: AbortSignal.timeout(15000) }).catch(() => null);
     if (r?.ok) { const d = await r.json(); setUser(d.user); setPeople(d.people ?? []); setReady(true); }
     else setTimeout(session, 3000);
   }, []);
   const load = useCallback(async () => {
-    const r = await fetch("/api/comments" + (con ? `?con=${con}` : ""));
-    if (!r.ok) return;
-    const d: Msg[] = (await r.json()).reverse();
-    cache.current[con] = d;
-    if (actual.current === con) { setList(d); setLoading(false); }
+    const key = con || "foro";
+    if (pending.current === key) return;
+    pending.current = key;
+    try {
+      const r = await fetch("/api/comments" + (con ? `?con=${con}` : ""), { signal: AbortSignal.timeout(15000) });
+      if (!r.ok) throw new Error();
+      const d: Msg[] = (await r.json()).reverse();
+      cache.current[con] = d;
+      if (actual.current === con) { setList(d); setLoading(false); setFailed(false); }
+    } catch { if (actual.current === con) setFailed(true); }
+    finally { if (pending.current === key) pending.current = ""; }
   }, [con]);
   useEffect(() => { session(); const t = setInterval(session, 30000); return () => clearInterval(t); }, [session]);
-  useEffect(() => { if (!chat) return; setList(cache.current[con] ?? []); setLoading(!cache.current[con]); load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, [chat, con, load]);
+  useEffect(() => { if (!chat) return; setFailed(false); setList(cache.current[con] ?? []); setLoading(!cache.current[con]); load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, [chat, con, load]);
 
   async function post(url: string, body: object) {
     setNote("");
@@ -174,17 +184,17 @@ export default function AppChat() {
     c.getContext("2d")!.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 240, 240);
     saveProfile(c.toDataURL("image/jpeg", 0.8));
   }
-  const tab = chat ? 0 : perfil ? 2 : 1;
+  const tab = chat ? 0 : gifs ? 2 : perfil ? 3 : 1;
   function go(i: number) {
     if (rec.current) stop("drop");
-    setAttach(false); setEmojis(false); setChat(i === 0 ? FORUM : null); setPerfil(i === 2);
+    setAttach(false); setEmojis(false); setChat(i === 0 ? FORUM : null); setPerfil(i === 3); setGifs(i === 2);
     setMenu(false); setLeaving(false); setMedia(null); setNote("");
   }
   const swipe = {
     onTouchStart: (e: React.TouchEvent) => { touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; },
     onTouchEnd: (e: React.TouchEvent) => {
       const dx = e.changedTouches[0].clientX - touch.current.x, dy = e.changedTouches[0].clientY - touch.current.y;
-      if (!con && !recording && Math.abs(dx) > 80 && Math.abs(dx) > 2 * Math.abs(dy)) go(Math.max(0, Math.min(2, tab + (dx < 0 ? 1 : -1))));
+      if (!con && !recording && Math.abs(dx) > 80 && Math.abs(dx) > 2 * Math.abs(dy)) go(Math.max(0, Math.min(3, tab + (dx < 0 ? 1 : -1))));
     },
   };
   const top = (
@@ -201,8 +211,8 @@ export default function AppChat() {
     </header>
   );
   const bottom = (
-    <nav className="grid grid-cols-3 border-t border-line">
-      {["Foro", "Chats", "Perfil"].map((label, i) => <button type="button" key={label} className={"py-4 text-lg font-bold " + (tab === i ? "text-grass" : "text-muted")} onClick={() => go(i)}>{label}</button>)}
+    <nav className="grid grid-cols-4 border-t border-line">
+      {["Foro", "Chats", "GIF", "Perfil"].map((label, i) => <button type="button" key={label} className={"py-4 text-lg font-bold " + (tab === i ? "text-grass" : "text-muted")} onClick={() => go(i)}>{label}</button>)}
     </nav>
   );
   async function record(stream: MediaStream, kind: "audio" | "video") {
@@ -267,7 +277,7 @@ export default function AppChat() {
   }
   function send(e: React.FormEvent) { e.preventDefault(); deliver(media); }
 
-  if (!ready) return <p className="p-6 text-center">Cargando…</p>;
+  if (!ready) return <p className="p-6 text-center">Cargando… <button type="button" className="underline" onClick={() => location.reload()}>Reintentar</button></p>;
 
   // Bienvenida: iniciar sesión, crear cuenta o entrar como anónimo temporal
   if (!user || join) return (
@@ -308,7 +318,7 @@ export default function AppChat() {
     <main className="mx-auto flex h-dvh max-w-2xl flex-col lg:max-w-4xl" {...swipe}>
       {top}
       <div className="flex-1 overflow-y-auto">
-        {!perfil ? <>
+        {gifs ? <GifStudio /> : !perfil ? <>
           <h2 className="px-4 text-3xl font-bold">Chats</h2>
           <div className="p-4"><input className={field} placeholder="Buscar" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
           {people.filter((p) => p.name.toLowerCase().includes(search.toLowerCase())).map((p) => (
@@ -390,13 +400,13 @@ export default function AppChat() {
       {/* column-reverse mantiene la vista en el mensaje más reciente */}
       <div className="flex flex-1 flex-col-reverse overflow-y-auto p-3">
         <div className="space-y-2">
-          {!list.length && <p className="text-muted text-center text-sm">{loading ? "Cargando mensajes…" : "Aún no hay mensajes."}</p>}
+          {!list.length && <p className="text-muted text-center text-sm">{failed ? <>El servidor no respondió. <button type="button" className="underline" onClick={() => { setFailed(false); load(); }}>Reintentar</button></> : loading ? "Cargando mensajes…" : "Aún no hay mensajes."}</p>}
           {list.map((m) => {
             const src = `/api/comments/${m.id}/image`;
             return (
               <div key={m.id} className={"w-fit max-w-[80%] rounded-2xl px-3 py-2 " + (m.mine ? "ml-auto bg-[#1f4d2b]" : "bg-[#1b221e]")}>
                 {!m.mine && !con && <p className="text-grass text-xs">{m.name}{m.admin && " · Administrador"}</p>}
-                <p className="whitespace-pre-wrap break-words">{m.message}</p>
+                {m.message.startsWith("[gif:") ? <Gif id={m.message.slice(5, -1)} /> : <p className="whitespace-pre-wrap break-words">{m.message}</p>}
                 {m.kind === "image" && <img src={src} alt="Imagen" className="max-h-64 rounded-lg" />}
                 {m.kind === "audio" && <audio src={src} controls preload="metadata" />}
                 {m.kind === "video" && <video src={src} controls playsInline className="max-h-64 rounded-lg" />}
@@ -415,7 +425,7 @@ export default function AppChat() {
           <button type="button" className="underline" onClick={() => setMedia(null)}>Quitar</button>
         </div>
       )}
-      {emojis && <div className="flex flex-wrap gap-3 px-3 text-2xl">{["😀","😂","😍","😎","😢","😡","👍","🙏","🔥","🎉","❤️","⛏️"].map((x) => <button key={x} onClick={() => setText((t) => t + x)}>{x}</button>)}</div>}
+      {emojis && <GifPicker onEmoji={(x) => setText((t) => t + x)} onGif={async (id) => { if (await post("/api/comments", { message: `[gif:${id}]`, to: con || null })) { setEmojis(false); load(); session(); } }} />}
       {attach && (
         <div className="mx-2 mb-1 flex justify-around rounded-2xl bg-[#1f2622] p-4 text-xs">
           <label className="flex cursor-pointer flex-col items-center gap-1"><Icon n="image" />Galería{gallery}</label>

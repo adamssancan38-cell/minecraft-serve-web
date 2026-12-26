@@ -1,4 +1,5 @@
 "use client";
+import { Gif } from "@/components/Gifs";
 import { useCallback, useEffect, useRef, useState } from "react";
 type Msg = { admin: boolean; id: string; name: string; message: string; anon: boolean; temp: boolean; userId: string | null; kind: string; createdAt: string };
 type User = { id: string; name: string; email?: string; color?: string; links?: Record<string, string>; photo?: string | null; friends?: string[]; age?: number; birthday?: boolean; birth?: string; admin?: boolean };
@@ -73,14 +74,14 @@ export default function CommentsSection() {
   }
 
   const load = useCallback(async () => {
-    const r = await fetch("/api/comments" + (con ? `?con=${con}` : ""));
-    if (r.ok) setList(await r.json());
+    const r = await fetch("/api/comments" + (con ? `?con=${con}` : ""), { signal: AbortSignal.timeout(7000) }).catch(() => null);
+    if (r?.ok) setList(await r.json());
   }, [con]);
   const session = useCallback(async () => {
     // Si la carga falla se reintenta: un fallo de red no significa que se cerró la sesión
     let d;
     for (let i = 0; i < 3 && !d; i++) {
-      const r = await fetch("/api/auth", { cache: "no-store" }).catch(() => null);
+      const r = await fetch("/api/auth", { cache: "no-store", signal: AbortSignal.timeout(15000) }).catch(() => null);
       if (r?.ok) d = await r.json().catch(() => null);
       else await new Promise((ok) => setTimeout(ok, 2000));
     }
@@ -305,7 +306,7 @@ export default function CommentsSection() {
                   </span>
                 </span>
               ) : <strong>{m.name}</strong>}{m.admin && <span className="ml-2 rounded bg-grass px-2 py-0.5 text-xs font-bold text-black">Administrador del servidor</span>} <span className="text-muted">{new Date(m.createdAt).toLocaleString("es-EC")}{m.anon && ", anónimo"}{m.temp && ", se borra en 24 h"}</span></p>
-              <p className="whitespace-pre-wrap break-words">{m.message}</p>
+              <p className="whitespace-pre-wrap break-words">{m.message.startsWith("[gif:") ? <Gif id={m.message.slice(5, -1)} /> : m.message}</p>
               {user?.admin && !con && <button className="text-sm text-red-300 underline" onClick={async () => { await fetch("/api/admin", { method: "POST", body: JSON.stringify({ remove: m.id }) }); load(); }}>Borrar</button>}
               {m.kind === "image" && <img src={src} alt="Imagen adjunta" className="mt-2 max-h-72 max-w-full rounded" />}
               {m.kind === "audio" && <audio src={src} controls preload="none" className="mt-2 w-full" />}

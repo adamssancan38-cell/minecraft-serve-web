@@ -1,0 +1,195 @@
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+export const AVISO = "GIF temporales: se borran en 2 días para no colapsar el servidor.";
+const EMOJIS = ["😀","😂","😍","😎","😢","😡","👍","🙏","🔥","🎉","❤️","⛏️"];
+type Item = { id: string; sound: boolean };
+type Data = { image: string; audio: string | null };
+const seen = new Map<string, Data>();
+
+export function Gif({ id, small, onPick }: { id: string; small?: boolean; onPick?: () => void }) {
+  const [g, setG] = useState<Data | null | undefined>(seen.get(id));
+  useEffect(() => {
+    fetch("/api/gifs?id=" + id).then(async (r) => {
+      if (r.status === 404) { seen.delete(id); return setG(null); }
+      if (r.ok) { const d = await r.json(); seen.set(id, d); setG(d); }
+    }).catch(() => {});
+  }, [id]);
+  if (g === null) return <span className="text-muted text-sm italic">GIF no disponible</span>;
+  if (!g) return <span className="text-muted text-sm">Cargando GIF…</span>;
+  return (
+    <button type="button" className="relative block" onClick={() => (onPick ? onPick() : g.audio && new Audio(g.audio).play())}>
+      <img src={g.image} alt="GIF" className={small ? "h-20 w-20 rounded-lg object-cover" : "h-40 w-40 rounded-lg"} />
+      {g.audio && <span className="absolute bottom-1 right-1 rounded-full bg-black/70 px-1 text-xs">🔊</span>}
+    </button>
+  );
+}
+
+function useMine() {
+  const [items, setItems] = useState<Item[]>([]);
+  const reload = useCallback(() => { fetch("/api/gifs").then((r) => r.json()).then(setItems).catch(() => {}); }, []);
+  useEffect(reload, [reload]);
+  return { items, reload };
+}
+
+export function GifPicker({ onEmoji, onGif }: { onEmoji: (e: string) => void; onGif: (id: string) => void }) {
+  const [tab, setTab] = useState(0);
+  const { items } = useMine();
+  const list = items.filter((i) => i.sound === (tab === 2));
+  return (
+    <div className="mx-2 rounded-2xl bg-[#1f2622] p-3">
+      <div className="mb-2 flex justify-around text-sm">{["Emojis", "GIF", "GIF con audio"].map((t, i) => <button type="button" key={t} className={tab === i ? "font-bold text-grass" : ""} onClick={() => setTab(i)}>{t}</button>)}</div>
+      <div className="flex max-h-44 flex-wrap gap-3 overflow-y-auto">
+        {tab === 0 ? EMOJIS.map((e) => <button type="button" key={e} className="text-2xl" onClick={() => onEmoji(e)}>{e}</button>)
+          : list.map((i) => <Gif key={i.id} id={i.id} small onPick={() => onGif(i.id)} />)}
+        {tab > 0 && !list.length && <p className="text-muted text-sm">Crea uno en la pestaña GIF.</p>}
+      </div>
+      {tab > 0 && <p className="text-muted mt-2 text-xs">{AVISO}</p>}
+    </div>
+  );
+}
+
+const read = (b: Blob) => new Promise<string>((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.readAsDataURL(b); });
+const le = (n: number, size: number) => Array.from({ length: size }, (_, i) => (n >> (8 * i)) & 255);
+const chunk = (tag: string, data: number[]) => [...[...tag].map((c) => c.charCodeAt(0)), ...le(data.length, 4), ...data, ...(data.length % 2 ? [0] : [])];
+
+// Une cuadros WebP en un WebP animado de 512 x 512
+function animate(frames: Uint8Array[], ms: number) {
+  const body = [...[..."WEBP"].map((c) => c.charCodeAt(0)), ...chunk("VP8X", [2, 0, 0, 0, ...le(511, 3), ...le(511, 3)]), ...chunk("ANIM", [0, 0, 0, 0, 0, 0])];
+  for (const f of frames) {
+    let at = 12, inner: number[] = [];
+    while (at + 8 <= f.length) {
+      const tag = String.fromCharCode(...f.slice(at, at + 4));
+      const len = new DataView(f.buffer).getUint32(at + 4, true), end = at + 8 + len + (len % 2);
+      if (tag !== "VP8X") inner = inner.concat(Array.from(f.slice(at, end)));
+      at = end;
+    }
+    const data = [0, 0, 0, 0, 0, 0, ...le(511, 3), ...le(511, 3), ...le(ms, 3), 2].concat(inner);
+    for (const x of chunk("ANMF", data)) body.push(x);
+  }
+  return new Blob([new Uint8Array([82, 73, 70, 70, ...le(body.length, 4)]), new Uint8Array(body)], { type: "image/webp" });
+}
+
+const load = (src: string) => new Promise<HTMLVideoElement>((ok, no) => { const v = document.createElement("video"); v.playsInline = true; v.preload = "auto"; v.onloadeddata = () => ok(v); v.onerror = no; v.src = src; });
+const seek = (v: HTMLVideoElement, t: number) => new Promise((ok) => { v.onseeked = ok; v.currentTime = t; });
+
+async function makeImage(src: string, start: number, secs: number) {
+  const v = await load(src);
+  const c = document.createElement("canvas");
+  c.width = c.height = 512;
+  const side = Math.min(v.videoWidth, v.videoHeight);
+  // Baja cuadros y calidad hasta que quepa en 500 KB
+  for (const [fps, q] of [[10, 0.5], [8, 0.3], [6, 0.2], [4, 0.1]]) {
+    const frames: Uint8Array[] = [];
+    for (let i = 0; i < Math.floor(secs * fps); i++) {
+      await seek(v, start + i / fps + 0.001);
+      c.getContext("2d")!.drawImage(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side, side, 0, 0, 512, 512);
+      const b = await new Promise<Blob | null>((ok) => c.toBlob(ok, "image/webp", q));
+      if (b?.type !== "image/webp") throw new Error("Este teléfono no puede crear WebP.");
+      frames.push(new Uint8Array(await b.arrayBuffer()));
+    }
+    const out = animate(frames, Math.round(1000 / fps));
+    if (out.size <= 500 * 1024) return read(out);
+  }
+  throw new Error("Aún pesa más de 500 KB. Elige un fragmento más corto.");
+}
+
+async function makeAudio(src: string, start: number, secs: number) {
+  const v = await load(src);
+  const ctx = new AudioContext();
+  const out = ctx.createMediaStreamDestination();
+  ctx.createMediaElementSource(v).connect(out);
+  await ctx.resume();
+  await seek(v, start);
+  const type = MediaRecorder.isTypeSupported("audio/mp4") ? "audio/mp4" : "audio/webm";
+  const rec = new MediaRecorder(out.stream, { mimeType: type, audioBitsPerSecond: 48000 });
+  const parts: Blob[] = [];
+  rec.ondataavailable = (e) => parts.push(e.data);
+  const done = new Promise((ok) => (rec.onstop = ok));
+  await v.play();
+  rec.start();
+  await new Promise((ok) => setTimeout(ok, secs * 1000));
+  rec.stop(); v.pause(); await done; ctx.close();
+  return read(new Blob(parts, { type }));
+}
+
+export function GifStudio() {
+  const { items, reload } = useMine();
+  const [src, setSrc] = useState("");
+  const [total, setTotal] = useState(0);
+  const [start, setStart] = useState(0);
+  const [secs, setSecs] = useState(5);
+  const [sound, setSound] = useState(true);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const video = useRef<HTMLVideoElement>(null);
+  const length = Math.min(secs, total - start);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [kind, setKind] = useState(false); // true: con audio
+  const [apk, setApk] = useState(false);
+  useEffect(() => setApk("Stickers" in window), []);
+  const max = kind ? 25 : 30;
+  function toggle(id: string, s: boolean) {
+    if (s !== kind) { setKind(s); return setPicked([id]); }
+    setPicked((p) => p.includes(id) ? p.filter((x) => x !== id) : p.length < max ? [...p, id] : p);
+  }
+  async function addPack() {
+    setBusy(true); setNote("Preparando el paquete…");
+    try {
+      const stickers = await Promise.all(picked.map(async (id) => {
+        const r = await fetch("/api/gifs?id=" + id);
+        if (!r.ok) throw new Error("Un GIF ya no está disponible.");
+        return r.json();
+      }));
+      const app = (window as unknown as { Stickers: { addPack(json: string): string } }).Stickers;
+      setNote(app.addPack(JSON.stringify({ name: kind ? "Papupanas con audio" : "Papupanas", stickers })) || "Confirma en WhatsApp.");
+      setPicked([]);
+    } catch (e) { setNote(e instanceof Error ? e.message : "No se pudo preparar."); }
+    setBusy(false);
+  }
+
+  async function create() {
+    setBusy(true); setNote("Creando en tu teléfono…");
+    video.current?.pause();
+    try {
+      // El audio va primero, mientras el toque del botón sigue activo
+      const audio = sound ? await makeAudio(src, start, length) : null;
+      const image = await makeImage(src, start, length);
+      const r = await fetch("/api/gifs", { method: "POST", body: JSON.stringify({ image, audio }) });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "No se pudo guardar.");
+      setSrc(""); setNote("GIF guardado."); reload();
+    } catch (e) { setNote(e instanceof Error ? e.message : "No se pudo crear con este video."); }
+    setBusy(false);
+  }
+
+  return (
+    <div className="space-y-4 p-4">
+      <h2 className="text-3xl font-bold">GIF</h2>
+      <p className="text-xs text-amber-200">{AVISO}</p>
+      <label className="block cursor-pointer rounded-full bg-grass py-3 text-center font-bold text-ink">Crear GIF
+        <input type="file" accept="video/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) { setSrc(URL.createObjectURL(f)); setStart(0); setTotal(0); setNote(""); } }} />
+      </label>
+      {src && (
+        <div className="space-y-2 text-sm">
+          <video ref={video} src={src} controls playsInline className="mx-auto aspect-square w-64 rounded-lg object-cover" onLoadedMetadata={(e) => setTotal(e.currentTarget.duration)} />
+          <label className="block">Inicio: {start.toFixed(1)} s<input type="range" className="w-full" min={0} max={Math.max(0, total - 1)} step={0.1} value={start} onChange={(e) => { setStart(+e.target.value); if (video.current) video.current.currentTime = +e.target.value; }} /></label>
+          <label className="block">Duración: {length.toFixed(1)} s<input type="range" className="w-full" min={1} max={10} step={0.5} value={secs} onChange={(e) => setSecs(+e.target.value)} /></label>
+          <label className="flex gap-2"><input type="checkbox" checked={sound} onChange={(e) => setSound(e.target.checked)} />Con audio original</label>
+          <button type="button" disabled={busy || !total} className="w-full rounded-full border border-line py-2 font-bold" onClick={create}>OK</button>
+        </div>
+      )}
+      {note && <p role="status" className="text-sm">{note}</p>}
+      <div className="space-y-2 text-sm">
+        <p>Toca los GIF para elegirlos: {picked.length} de {max} (mínimo 3).</p>
+        {apk ? <button type="button" disabled={busy || picked.length < 3} className="w-full rounded-full bg-grass py-3 font-bold text-ink disabled:opacity-50" onClick={addPack}>Agregar a WhatsApp</button>
+          : <p className="text-muted text-xs">Para agregarlos a WhatsApp usa la app v0.5.</p>}
+      </div>
+      {[false, true].map((s) => (
+        <section key={String(s)}>
+          <h3 className="mb-2 font-bold">{s ? "GIF con audio" : "GIF"} ({items.filter((i) => i.sound === s).length})</h3>
+          <div className="flex flex-wrap gap-2">{items.filter((i) => i.sound === s).map((i) => <div key={i.id} className={"rounded-lg " + (picked.includes(i.id) ? "ring-4 ring-grass" : "")}><Gif id={i.id} small onPick={() => toggle(i.id, s)} /></div>)}</div>
+        </section>
+      ))}
+    </div>
+  );
+}

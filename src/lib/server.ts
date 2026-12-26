@@ -34,7 +34,8 @@ export function limited(key: string, max = 8) {
 let ready: Promise<unknown> | null = null;
 let cleaned = 0;
 export async function prepare() {
-  ready ??= pool.query(`
+  // Si agregas tablas o columnas, cambia también esta comprobación
+  ready ??= pool.query("SELECT to_regclass('gifs') IS NOT NULL AND to_regclass('comments_chat') IS NOT NULL AS ok").then((r) => r.rows[0].ok ? null : pool.query(`
     CREATE TABLE IF NOT EXISTS users (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text NOT NULL, email text UNIQUE NOT NULL, password text NOT NULL);
     ALTER TABLE comments ADD COLUMN IF NOT EXISTS image text, ADD COLUMN IF NOT EXISTS user_id uuid, ADD COLUMN IF NOT EXISTS to_id uuid,
       ADD COLUMN IF NOT EXISTS anon_id text, ADD COLUMN IF NOT EXISTS expires_at timestamptz, ADD COLUMN IF NOT EXISTS media_expires_at timestamptz;
@@ -46,13 +47,16 @@ export async function prepare() {
     CREATE TABLE IF NOT EXISTS bans (value text PRIMARY KEY, label text, created_at timestamptz NOT NULL DEFAULT now());
     ALTER TABLE users ADD COLUMN IF NOT EXISTS expires_at timestamptz;
     ALTER TABLE users ADD COLUMN IF NOT EXISTS discord_id text;
+    CREATE TABLE IF NOT EXISTS gifs (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), owner uuid NOT NULL, image text NOT NULL, audio text, created_at timestamptz NOT NULL DEFAULT now());
     CREATE TABLE IF NOT EXISTS notice (id int PRIMARY KEY, body text NOT NULL DEFAULT '', drive text NOT NULL DEFAULT '');
     ALTER TABLE users ADD COLUMN IF NOT EXISTS song text, ADD COLUMN IF NOT EXISTS song_at timestamptz;
-  `).catch((e) => { ready = null; throw e; });
+    CREATE INDEX IF NOT EXISTS comments_chat ON comments (to_id, user_id, created_at DESC);
+  `)).catch((e) => { ready = null; throw e; });
   await ready;
   // La limpieza corre como mucho una vez por minuto, no en cada petición
   if (Date.now() - cleaned < 60000) return;
   cleaned = Date.now();
+  await pool.query("DELETE FROM gifs WHERE created_at < now() - interval '2 days'");
   // Los invitados de 24 h se borran junto con sus conversaciones
   await pool.query(`DELETE FROM comments c USING users u WHERE u.expires_at < now() AND (c.user_id = u.id OR c.to_id = u.id);
     DELETE FROM users WHERE expires_at < now()`);

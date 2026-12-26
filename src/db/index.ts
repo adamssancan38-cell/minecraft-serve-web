@@ -15,7 +15,14 @@ function getPool(): Pool {
   if (!databaseUrl) {
     throw new Error("DATABASE_URL is required");
   }
-  const pool = new Pool({ connectionString: databaseUrl });
+  const pool = new Pool({
+    connectionString: databaseUrl,
+    connectionTimeoutMillis: 8000,
+    idleTimeoutMillis: 10000,
+    query_timeout: 12000,
+    keepAlive: true,
+  });
+  pool.on("error", (e) => console.error("Conexión perdida:", e.message));
   globalForDb.__arenaNextJsPostgresqlPool = pool;
   return pool;
 }

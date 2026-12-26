@@ -9,11 +9,11 @@ export async function GET() {
   await prepare();
   const id = await getCookie("uid");
   if (!id) return Response.json({ user: null, people: [] });
-  const user = (await pool.query("SELECT id, name, email, expires_at IS NOT NULL AS guest, color, links, photo, friends, date_part('year', age(birth)) AS age, to_char(birth, 'MM-DD') = to_char(now() AT TIME ZONE 'America/Guayaquil', 'MM-DD') AS birthday FROM users WHERE id = $1", [id])).rows[0] ?? null;
+  const user = (await pool.query("SELECT id, name, email, expires_at IS NOT NULL AS guest, color, links, CASE WHEN photo IS NOT NULL THEN '/api/photo/' || id || '?v=' || left(md5(photo), 8) END AS photo, friends, date_part('year', age(birth)) AS age, to_char(birth, 'MM-DD') = to_char(now() AT TIME ZONE 'America/Guayaquil', 'MM-DD') AS birthday FROM users WHERE id = $1", [id])).rows[0] ?? null;
   // Solo personas registradas que han escrito en el foro
-  const people = (await pool.query("SELECT id, name, color, links, photo FROM users u WHERE id <> $1 AND EXISTS (SELECT 1 FROM comments c WHERE c.user_id = u.id AND c.to_id IS NULL) OR EXISTS (SELECT 1 FROM comments c WHERE c.user_id = u.id AND c.to_id = $1) OR (id <> $1 AND id = ANY((SELECT friends FROM users WHERE id = $1)::uuid[])) ORDER BY name", [id])).rows;
+  const people = (await pool.query("SELECT id, name, color, links, CASE WHEN photo IS NOT NULL THEN '/api/photo/' || id || '?v=' || left(md5(photo), 8) END AS photo FROM users u WHERE id <> $1 AND EXISTS (SELECT 1 FROM comments c WHERE c.user_id = u.id AND c.to_id IS NULL) OR EXISTS (SELECT 1 FROM comments c WHERE c.user_id = u.id AND c.to_id = $1) OR (id <> $1 AND id = ANY((SELECT friends FROM users WHERE id = $1)::uuid[])) ORDER BY name", [id])).rows;
   // Amistad: ambos se agregaron. Solicitud: me agregó y todavía no respondo
-  const requests = (await pool.query("SELECT u.id, u.name, u.photo, u.color, u.links FROM users u JOIN users me ON me.id = $1 WHERE $1::uuid = ANY(u.friends) AND NOT u.id = ANY(me.friends)", [id])).rows;
+  const requests = (await pool.query("SELECT u.id, u.name, CASE WHEN u.photo IS NOT NULL THEN '/api/photo/' || u.id || '?v=' || left(md5(u.photo), 8) END AS photo, u.color, u.links FROM users u JOIN users me ON me.id = $1 WHERE $1::uuid = ANY(u.friends) AND NOT u.id = ANY(me.friends)", [id])).rows;
   if (user) user.admin = !!adminEmail() && user.email === adminEmail();
   return Response.json({ user, people, requests });
 }
@@ -91,7 +91,7 @@ export async function PUT(req: Request) {
     links[site] = url.href;
   }
   const color = /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : null;
-  await pool.query("UPDATE users SET color = $1, links = $2, photo = $3, birth = COALESCE($5, birth) WHERE id = $4", [color, JSON.stringify(links), safePhoto(b.photo), id, safeDate(b.birth)]);
+  await pool.query("UPDATE users SET color = $1, links = $2, photo = COALESCE($3, photo), birth = COALESCE($5, birth) WHERE id = $4", [color, JSON.stringify(links), safePhoto(b.photo), id, safeDate(b.birth)]);
   return Response.json({ ok: true });
 }
 

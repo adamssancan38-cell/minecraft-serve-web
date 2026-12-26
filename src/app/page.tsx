@@ -2,6 +2,7 @@ import FloatingMobs from "@/components/FloatingMobs";
 import Countdown from "@/components/Countdown";
 import CommentsSection from "@/components/CommentsSection";
 import BackgroundMusic from "@/components/BackgroundMusic";
+import BackgroundVideo from "@/components/BackgroundVideo";
 
 const TEAM = [
   {
@@ -46,16 +47,7 @@ export default function Home() {
         {/* ========== HEADER / HERO ========== */}
         <header className="relative overflow-hidden border-b border-[#2f3a33] bg-[#1a1a1a] min-h-[85vh] flex items-center">
           {/* Video de fondo en bucle (solo en la parte de los títulos) */}
-          <video
-            autoPlay
-            loop
-            muted
-            playsInline
-            preload="auto"
-            className="absolute inset-0 w-full h-full object-cover opacity-60"
-          >
-            <source src="/videos/background.mp4" type="video/mp4" />
-          </video>
+          <BackgroundVideo />
           <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-black/30 to-black/70" />
           <div className="absolute top-0 left-0 right-0 h-[72px] grass-strip" />
 
