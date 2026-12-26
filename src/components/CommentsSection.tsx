@@ -73,9 +73,19 @@ export default function CommentsSection() {
     session();
   }
 
+  const pending = useRef("");
+  const [down, setDown] = useState(false);
   const load = useCallback(async () => {
-    const r = await fetch("/api/comments" + (con ? `?con=${con}` : ""), { signal: AbortSignal.timeout(7000) }).catch(() => null);
-    if (r?.ok) setList(await r.json());
+    const key = con || "foro";
+    // No se lanza otra consulta mientras la anterior no termine
+    if (pending.current === key) return;
+    pending.current = key;
+    try {
+      const r = await fetch("/api/comments" + (con ? `?con=${con}` : ""), { signal: AbortSignal.timeout(20000) }).catch(() => null);
+      const d = r?.ok ? await r.json().catch(() => null) : null;
+      if (d) setList(d);
+      setDown(!d);
+    } finally { if (pending.current === key) pending.current = ""; }
   }, [con]);
   const session = useCallback(async () => {
     // Si la carga falla se reintenta: un fallo de red no significa que se cerró la sesión
@@ -287,7 +297,7 @@ export default function CommentsSection() {
       </form>
 
       <ul className="max-h-[32rem] space-y-3 overflow-y-auto">
-        {list.length === 0 && <li className="text-muted">Todavía no hay mensajes.</li>}
+        {list.length === 0 && <li className="text-muted">{down ? <>El foro no respondió. <button type="button" className="underline" onClick={load}>Reintentar</button></> : "Todavía no hay mensajes."}</li>}
         {list.map((m) => {
           const src = `/api/comments/${m.id}/image`;
           return (

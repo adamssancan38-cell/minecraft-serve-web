@@ -10,6 +10,7 @@ const seen = new Map<string, Data>();
 export function Gif({ id, small, onPick }: { id: string; small?: boolean; onPick?: () => void }) {
   const [g, setG] = useState<Data | null | undefined>(seen.get(id));
   useEffect(() => {
+    if (seen.has(id)) return;
     fetch("/api/gifs?id=" + id).then(async (r) => {
       if (r.status === 404) { seen.delete(id); return setG(null); }
       if (r.ok) { const d = await r.json(); seen.set(id, d); setG(d); }
@@ -82,6 +83,8 @@ function open(src: string) {
   v.load();
   return { v, ready };
 }
+// Quitar el elemento no basta: Android conserva el lector de video hasta vaciarlo
+function close(v: HTMLVideoElement) { v.pause(); v.removeAttribute("src"); v.load(); v.remove(); }
 const seek = (v: HTMLVideoElement, t: number) => wait(new Promise((ok) => { v.onseeked = ok; v.currentTime = t; }));
 // Espera a que el cuadro esté pintado antes de copiarlo
 const painted = (v: HTMLVideoElement) => new Promise<void>((ok) => {
@@ -97,13 +100,7 @@ function blank(c: HTMLCanvasElement) {
   return true;
 }
 
-async function makeImage(src: string, start: number, secs: number, progress: (n: number) => void) {
-  const { v, ready } = open(src);
-  try {
-    v.muted = true;
-    // Reproducir un instante hace que Android empiece a leer la imagen
-    const unlock = v.play().then(() => v.pause()).catch(() => {});
-    await wait(Promise.all([ready, unlock]));
+async function makeImage(v: HTMLVideoElement, start: number, secs: number, progress: (n: number) => void) {
     const side = Math.min(v.videoWidth, v.videoHeight);
     const fps = 8, total = Math.max(1, Math.floor(secs * fps));
     // El video se recorre una sola vez; luego solo se baja la calidad si pesa mucho
@@ -136,31 +133,37 @@ async function makeImage(src: string, start: number, secs: number, progress: (n:
       if (out.size <= 500 * 1024) return read(out);
     }
     throw new Error("Aún pesa más de 500 KB. Elige un fragmento más corto.");
-  } finally { v.remove(); }
 }
 
-async function makeAudio(src: string, start: number, secs: number) {
+async function makeAudio(v: HTMLVideoElement, ctx: AudioContext, start: number, secs: number) {
+  const out = ctx.createMediaStreamDestination();
+  ctx.createMediaElementSource(v).connect(out);
+  await seek(v, start);
+  const type = MediaRecorder.isTypeSupported("audio/mp4") ? "audio/mp4" : "audio/webm";
+  const rec = new MediaRecorder(out.stream, { mimeType: type, audioBitsPerSecond: 48000 });
+  const parts: Blob[] = [];
+  rec.ondataavailable = (e) => parts.push(e.data);
+  const done = new Promise((ok) => (rec.onstop = ok));
+  await wait(v.play());
+  rec.start();
+  await new Promise((ok) => setTimeout(ok, secs * 1000));
+  rec.stop(); v.pause(); await done;
+  return read(new Blob(parts, { type }));
+}
+
+async function makeGif(src: string, start: number, secs: number, sound: boolean, progress: (text: string) => void) {
   const { v, ready } = open(src);
-  const ctx = new AudioContext();
+  const ctx = sound ? new AudioContext() : null;
   try {
-    // Se activa de inmediato, mientras el toque del botón todavía cuenta
+    // Todo esto ocurre de inmediato, mientras el toque del botón todavía cuenta
+    v.muted = !sound;
     const unlock = v.play().then(() => v.pause()).catch(() => {});
-    const resumed = ctx.resume();
-    await wait(Promise.all([ready, unlock, resumed]));
-    const out = ctx.createMediaStreamDestination();
-    ctx.createMediaElementSource(v).connect(out);
-    await seek(v, start);
-    const type = MediaRecorder.isTypeSupported("audio/mp4") ? "audio/mp4" : "audio/webm";
-    const rec = new MediaRecorder(out.stream, { mimeType: type, audioBitsPerSecond: 48000 });
-    const parts: Blob[] = [];
-    rec.ondataavailable = (e) => parts.push(e.data);
-    const done = new Promise((ok) => (rec.onstop = ok));
-    await wait(v.play());
-    rec.start();
-    await new Promise((ok) => setTimeout(ok, secs * 1000));
-    rec.stop(); v.pause(); await done;
-    return read(new Blob(parts, { type }));
-  } finally { ctx.close(); v.remove(); }
+    await wait(Promise.all([ready, unlock, ctx?.resume()]));
+    if (ctx) progress("Grabando el audio…");
+    const audio = ctx ? await makeAudio(v, ctx, start, secs) : null;
+    const image = await makeImage(v, start, secs, (n) => progress(`Creando el GIF: ${n}%`));
+    return { audio, image };
+  } finally { close(v); await ctx?.close(); }
 }
 
 export function GifStudio() {
@@ -172,7 +175,11 @@ export function GifStudio() {
   const [sound, setSound] = useState(true);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  const video = useRef<HTMLVideoElement>(null);
+  const video = useRef<HTMLVideoElement | null>(null);
+  const attach = useCallback((el: HTMLVideoElement | null) => {
+    if (el) video.current = el;
+    else if (video.current) { video.current.removeAttribute("src"); video.current.load(); video.current = null; }
+  }, []);
   const length = Math.min(secs, total - start);
   const [picked, setPicked] = useState<string[]>([]);
   const [kind, setKind] = useState(false); // true: con audio
@@ -202,11 +209,7 @@ export function GifStudio() {
     setBusy(true); setNote("Creando en tu teléfono…");
     video.current?.pause();
     try {
-      // Audio e imagen se preparan a la vez; el audio empieza primero, con el toque del botón
-      const [audio, image] = await Promise.all([
-        sound ? makeAudio(src, start, length) : null,
-        makeImage(src, start, length, (n) => setNote(`Creando el GIF: ${n}%`)),
-      ]);
+      const { audio, image } = await makeGif(src, start, length, sound, setNote);
       setNote("Subiendo…");
       const r = await fetch("/api/gifs", { method: "POST", body: JSON.stringify({ image, audio }) });
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "No se pudo guardar.");
@@ -222,9 +225,9 @@ export function GifStudio() {
       <label className="block cursor-pointer rounded-full bg-grass py-3 text-center font-bold text-ink">Crear GIF
         <input type="file" accept="video/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) { setSrc(URL.createObjectURL(f)); setStart(0); setTotal(0); setNote(""); } }} />
       </label>
-      {src && (
+      {src && !busy && (
         <div className="space-y-2 text-sm">
-          <video ref={video} src={src} controls playsInline className="mx-auto aspect-square w-64 rounded-lg object-cover" onLoadedMetadata={(e) => setTotal(e.currentTarget.duration)} />
+          <video ref={attach} src={src} controls playsInline className="mx-auto aspect-square w-64 rounded-lg object-cover" onLoadedMetadata={(e) => setTotal(e.currentTarget.duration)} />
           <label className="block">Inicio: {start.toFixed(1)} s<input type="range" className="w-full" min={0} max={Math.max(0, total - 1)} step={0.1} value={start} onChange={(e) => { setStart(+e.target.value); if (video.current) video.current.currentTime = +e.target.value; }} /></label>
           <label className="block">Duración: {length.toFixed(1)} s<input type="range" className="w-full" min={1} max={10} step={0.5} value={secs} onChange={(e) => setSecs(+e.target.value)} /></label>
           <label className="flex gap-2"><input type="checkbox" checked={sound} onChange={(e) => setSound(e.target.checked)} />Con audio original</label>
