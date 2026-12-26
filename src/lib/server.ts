@@ -32,6 +32,7 @@ export function limited(key: string, max = 8) {
 }
 
 let ready: Promise<unknown> | null = null;
+let cleaned = 0;
 export async function prepare() {
   ready ??= pool.query(`
     CREATE TABLE IF NOT EXISTS users (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text NOT NULL, email text UNIQUE NOT NULL, password text NOT NULL);
@@ -49,6 +50,9 @@ export async function prepare() {
     ALTER TABLE users ADD COLUMN IF NOT EXISTS song text, ADD COLUMN IF NOT EXISTS song_at timestamptz;
   `).catch((e) => { ready = null; throw e; });
   await ready;
+  // La limpieza corre como mucho una vez por minuto, no en cada petición
+  if (Date.now() - cleaned < 60000) return;
+  cleaned = Date.now();
   // Los invitados de 24 h se borran junto con sus conversaciones
   await pool.query(`DELETE FROM comments c USING users u WHERE u.expires_at < now() AND (c.user_id = u.id OR c.to_id = u.id);
     DELETE FROM users WHERE expires_at < now()`);

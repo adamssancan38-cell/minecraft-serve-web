@@ -1,3 +1,4 @@
+import VolverApp from "@/components/VolverApp";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
@@ -18,7 +19,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           rel="stylesheet"
         />
       </head>
-      <body className="bg-[#1a1a1a] text-white antialiased">{children}</body>
+      <body className="bg-[#1a1a1a] text-white antialiased">{children}<VolverApp /></body>
     </html>
   );
 }

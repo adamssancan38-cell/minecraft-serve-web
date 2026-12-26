@@ -28,7 +28,7 @@ export async function POST(req: Request) {
   const media = b.media ? String(b.media) : null;
   const to = b.to ? String(b.to) : null;
   if (!message && !media) return fail("Escribe un mensaje o adjunta un archivo.");
-  if (media && (media.length > 3_000_000 || !MEDIA.test(media))) return fail("El archivo no es válido o pesa más de 2 MB.");
+  if (media && (media.length > 4_300_000 || !MEDIA.test(media))) return fail("El archivo no es válido o pesa más de 3 MB.");
   const uid = await getCookie("uid");
   const user = uid ? (await pool.query("SELECT name, email, expires_at IS NOT NULL AS guest FROM users WHERE id = $1", [uid])).rows[0] : null;
   const ip = clientIp(req);

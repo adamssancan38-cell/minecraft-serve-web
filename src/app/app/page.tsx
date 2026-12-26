@@ -70,6 +70,18 @@ export default function AppChat() {
   const [emojis, setEmojis] = useState(false);
   const rec = useRef<MediaRecorder | null>(null);
   const con = chat && chat.id !== "foro" ? chat.id : "";
+  const actual = useRef(con);
+  actual.current = con;
+  const cache = useRef<Record<string, Msg[]>>({});
+  const [loading, setLoading] = useState(true);
+  const [secs, setSecs] = useState(0);
+  const cam = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    if (!recording) return setSecs(0);
+    const t = setInterval(() => setSecs((s) => s + 1), 1000);
+    return () => clearInterval(t);
+  }, [recording]);
+  useEffect(() => { if (recording === "video" && cam.current) cam.current.srcObject = rec.current?.stream ?? null; }, [recording]);
 
   const session = useCallback(async () => {
     const r = await fetch("/api/auth");
@@ -78,10 +90,13 @@ export default function AppChat() {
   }, []);
   const load = useCallback(async () => {
     const r = await fetch("/api/comments" + (con ? `?con=${con}` : ""));
-    if (r.ok) setList((await r.json()).reverse());
+    if (!r.ok) return;
+    const d: Msg[] = (await r.json()).reverse();
+    cache.current[con] = d;
+    if (actual.current === con) { setList(d); setLoading(false); }
   }, [con]);
-  useEffect(() => { session(); const t = setInterval(session, 10000); return () => clearInterval(t); }, [session]);
-  useEffect(() => { if (!chat) return; setList([]); load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, [chat, load]);
+  useEffect(() => { session(); const t = setInterval(session, 30000); return () => clearInterval(t); }, [session]);
+  useEffect(() => { if (!chat) return; setList(cache.current[con] ?? []); setLoading(!cache.current[con]); load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, [chat, con, load]);
 
   async function post(url: string, body: object) {
     setNote("");
@@ -119,6 +134,7 @@ export default function AppChat() {
   // Bienvenida: iniciar sesión, crear cuenta o entrar como anónimo temporal
   if (!user || join) return (
     <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-3 p-6 text-center">
+      <img src="/img/creeper.png" alt="Creeper" className="mx-auto h-20 w-20 [image-rendering:pixelated]" />
       <h1 className="text-2xl">Papupanas</h1>
       {!mode && <>
         <button className="w-full rounded-full bg-grass py-3 font-bold text-ink" onClick={() => setMode("login")}>Iniciar sesión</button>
@@ -224,6 +240,7 @@ export default function AppChat() {
       {/* column-reverse mantiene la vista en el mensaje más reciente */}
       <div className="flex flex-1 flex-col-reverse overflow-y-auto p-3">
         <div className="space-y-2">
+          {!list.length && <p className="text-muted text-center text-sm">{loading ? "Cargando mensajes…" : "Aún no hay mensajes."}</p>}
           {list.map((m) => {
             const src = `/api/comments/${m.id}/image`;
             return (
@@ -231,7 +248,7 @@ export default function AppChat() {
                 {!m.mine && !con && <p className="text-grass text-xs">{m.name}{m.admin && " · Administrador"}</p>}
                 <p className="whitespace-pre-wrap break-words">{m.message}</p>
                 {m.kind === "image" && <img src={src} alt="Imagen" className="max-h-64 rounded-lg" />}
-                {m.kind === "audio" && <audio src={src} controls preload="none" />}
+                {m.kind === "audio" && <audio src={src} controls preload="metadata" />}
                 {m.kind === "video" && <video src={src} controls playsInline className="max-h-64 rounded-lg" />}
                 <p className="text-muted text-right text-[10px]">{new Date(m.createdAt).toLocaleTimeString("es-EC", { hour: "2-digit", minute: "2-digit" })}</p>
               </div>
@@ -240,7 +257,21 @@ export default function AppChat() {
         </div>
       </div>
       {note && <p role="status" className="px-3 text-sm text-amber-200">{note}</p>}
-      {media && <p className="px-3 text-sm">Adjunto listo. <button className="underline" onClick={() => setMedia(null)}>Quitar</button></p>}
+      {recording && (
+        <div className="space-y-2 px-3 py-2">
+          {recording === "video" && <video ref={cam} autoPlay muted playsInline className="max-h-48 rounded-lg" />}
+          <p className="flex items-center gap-2 text-sm"><span className="h-3 w-3 animate-pulse rounded-full bg-red-500" />{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, "0")}
+            <span className="flex h-5 items-center gap-1">{[8, 16, 12, 20, 10, 18, 9, 14].map((h, i) => <span key={i} className="w-1 animate-pulse rounded bg-grass" style={{ height: h, animationDelay: `${i * 120}ms` }} />)}</span></p>
+        </div>
+      )}
+      {media && (
+        <div className="space-y-1 px-3 py-2 text-sm">
+          {media.startsWith("data:image") && <img src={media} alt="Vista previa" className="max-h-48 rounded-lg" />}
+          {media.startsWith("data:audio") && <audio src={media} controls />}
+          {media.startsWith("data:video") && <video src={media} controls playsInline className="max-h-48 rounded-lg" />}
+          <button type="button" className="underline" onClick={() => setMedia(null)}>Quitar</button>
+        </div>
+      )}
       {emojis && <div className="flex flex-wrap gap-3 px-3 text-2xl">{["😀","😂","😍","😎","😢","😡","👍","🙏","🔥","🎉","❤️","⛏️"].map((x) => <button key={x} onClick={() => setText((t) => t + x)}>{x}</button>)}</div>}
       <form onSubmit={send} className="flex flex-wrap items-center gap-2 border-t border-line p-2">
         <button type="button" className={round} aria-label="Emojis" onClick={() => setEmojis(!emojis)}>🙂</button>
@@ -250,7 +281,15 @@ export default function AppChat() {
           <input type="file" hidden accept="image/*,video/mp4,video/webm" onChange={async (e) => {
             const f = e.target.files?.[0]; e.target.value = "";
             if (!f) return;
-            if (f.size > 2 * 1024 * 1024) return setNote("El archivo pesa más de 2 MB.");
+            if (f.type.startsWith("image") && f.type !== "image/gif") {
+              const img = await createImageBitmap(f);
+              const k = Math.min(1, 1280 / Math.max(img.width, img.height));
+              const c = document.createElement("canvas");
+              c.width = img.width * k; c.height = img.height * k;
+              c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+              return setMedia(c.toDataURL("image/jpeg", 0.8));
+            }
+            if (f.size > 3 * 1024 * 1024) return setNote("El archivo pesa más de 3 MB. Prueba uno más corto.");
             if (f.type.startsWith("video")) {
               const v = document.createElement("video");
               v.preload = "metadata"; v.src = URL.createObjectURL(f);
