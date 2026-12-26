@@ -2,9 +2,14 @@
 // Vista de chat minimalista que usa la app Android; comparte servidor y cuentas con la web
 import { useCallback, useEffect, useRef, useState } from "react";
 type Msg = { id: string; name: string; message: string; kind: string; createdAt: string; mine: boolean; admin: boolean };
-type User = { id: string; name: string; admin?: boolean; guest?: boolean };
+type User = { id: string; name: string; admin?: boolean; guest?: boolean; photo?: string | null; color?: string | null; links?: Record<string, string> | null };
+const SITES = ["Discord", "Facebook", "Instagram", "X"];
+
+const Face = ({ u, big }: { u: User; big?: boolean }) => {
+  const size = (big ? "h-28 w-28 text-4xl" : "h-12 w-12 text-lg") + " shrink-0 rounded-full";
+  return u.photo ? <img src={u.photo} alt="" className={size + " object-cover"} /> : <span className={size + " grid place-items-center border border-line bg-[#1b221e]"}>{u.name[0]?.toUpperCase()}</span>;
+};
 const read = (b: Blob) => new Promise<string>((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.readAsDataURL(b); });
-const row = "flex w-full items-center gap-3 border-b border-line px-4 py-3 text-left";
 const field = "w-full rounded-full border border-line bg-ink px-4 py-2";
 const round = "grid h-10 min-w-10 place-items-center rounded-full border border-line px-2 text-sm";
 
@@ -41,6 +46,11 @@ export default function AppChat() {
   const [sent, setSent] = useState(false);
   const [ready, setReady] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [perfil, setPerfil] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [search, setSearch] = useState("");
+  const [links, setLinks] = useState<Record<string, string> | null>(null);
+  const touch = useRef({ x: 0, y: 0 });
   const [info, setInfo] = useState<{ notice: { body: string; drive: string }; discord: Record<string, string>; songs: Record<string, string> }>({ notice: { body: "", drive: "" }, discord: {}, songs: {} });
   const [share, setShare] = useState(false);
   const [inApk, setInApk] = useState(false);
@@ -116,13 +126,58 @@ export default function AppChat() {
     localStorage.removeItem("spotify");
     cache.current = {};
     setShare(false); setList([]); setPeople([]); setUser(null); setChat(FORUM);
-    setMode(""); setJoin(false); setLeaving(false); setText(""); setMedia(null); setNote("");
+    setMode(""); setJoin(false); setLeaving(false); setPerfil(false); setMenu(false); setLinks(null); setText(""); setMedia(null); setNote("");
     setLogin({ name: "", email: "", password: "", birth: "" });
   }
   const salir = (
     <button type="button" className="text-sm text-red-300 underline" onClick={logout}>
       {!leaving ? "Cerrar sesión" : user?.guest ? "Perderás tus chats. Toca otra vez" : "Toca otra vez para salir"}
     </button>
+  );
+  async function saveProfile(photo: string | null | undefined) {
+    const r = await fetch("/api/auth", { method: "PUT", body: JSON.stringify({ color: user?.color, links: links ?? user?.links ?? {}, photo }) }).catch(() => null);
+    const d = await r?.json().catch(() => ({}));
+    setNote(r?.ok ? "Perfil guardado." : d?.error ?? "No se pudo guardar.");
+    if (r?.ok) { setLinks(null); session(); }
+  }
+  async function newPhoto(f?: File) {
+    if (!f) return;
+    const img = await createImageBitmap(f);
+    const side = Math.min(img.width, img.height);
+    const c = document.createElement("canvas");
+    c.width = c.height = 240;
+    c.getContext("2d")!.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 240, 240);
+    saveProfile(c.toDataURL("image/jpeg", 0.8));
+  }
+  const tab = chat ? 0 : perfil ? 2 : 1;
+  function go(i: number) {
+    setChat(i === 0 ? FORUM : null); setPerfil(i === 2);
+    setMenu(false); setLeaving(false); setMedia(null); setNote("");
+  }
+  const swipe = {
+    onTouchStart: (e: React.TouchEvent) => { touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; },
+    onTouchEnd: (e: React.TouchEvent) => {
+      const dx = e.changedTouches[0].clientX - touch.current.x, dy = e.changedTouches[0].clientY - touch.current.y;
+      if (!con && !recording && Math.abs(dx) > 80 && Math.abs(dx) > 2 * Math.abs(dy)) go(Math.max(0, Math.min(2, tab + (dx < 0 ? 1 : -1))));
+    },
+  };
+  const top = (
+    <header className="relative flex items-center justify-between px-4 py-3">
+      <h1 className="flex items-center gap-2 text-xl font-bold"><img src="/img/creeper.png" alt="" className="h-8 w-8" />Los Panas</h1>
+      <button type="button" aria-label="Menú" className="px-3 text-2xl" onClick={() => { setMenu(!menu); setLeaving(false); }}>⋮</button>
+      {menu && (
+        <div className="absolute right-3 top-12 z-20 flex w-60 flex-col items-start gap-4 rounded-xl border border-line bg-[#1b221e] p-4">
+          <a href="/">Sitio web</a>
+          {user?.admin && <a href="/admin">Panel de administrador</a>}
+          {salir}
+        </div>
+      )}
+    </header>
+  );
+  const bottom = (
+    <nav className="grid grid-cols-3 border-t border-line">
+      {["Foro", "Chats", "Perfil"].map((label, i) => <button type="button" key={label} className={"py-4 text-lg font-bold " + (tab === i ? "text-grass" : "text-muted")} onClick={() => go(i)}>{label}</button>)}
+    </nav>
   );
   async function record(video: boolean) {
     if (rec.current) return rec.current.stop();
@@ -184,65 +239,75 @@ export default function AppChat() {
   );
 
   if (!chat) return (
-    <main className="mx-auto min-h-dvh max-w-2xl lg:max-w-4xl">
-      <header className="flex items-center justify-between border-b border-line p-4">
-        <h1 className="text-xl">Papupanas</h1>
-        {salir}
-        {user?.admin ? <a href="/admin" className="text-sm underline">Panel de administrador</a> : <span className="text-muted text-sm">{user?.name ?? "Anónimo"}</span>}
-      </header>
-      <nav className="grid grid-cols-2 border-b border-line">
-        {([["Foro", FORUM], ["Chats", null]] as const).map(([label, value]) => (
-          <button key={label} className={"py-3 font-bold " + ((chat as User | null)?.id === value?.id ? "border-b-2 border-grass text-grass" : "text-muted")} onClick={() => { setChat(value); setMedia(null); setNote(""); }}>{label}</button>
-        ))}
-      </nav>
-      {people.map((p) => <button key={p.id} className={row} onClick={() => setChat(p)}><span className={round}>{p.name[0]?.toUpperCase()}</span><span>{p.name}<Badges p={presence[p.id]} />{info.songs[p.id] && <span className="flex items-center gap-1 text-xs"><img src="/img/spotify.png" alt="Spotify" className="h-5 w-auto rounded" /><span className="text-muted">{info.songs[p.id]}</span></span>}</span></button>)}
-      {!people.length && <p className="text-muted p-4 text-sm">Aún no hay chats. Las personas que escriban en el foro aparecerán aquí.</p>}
-      {inApk && (
-        <div className="space-y-2 border-b border-line p-4 text-sm">
-          <label className="flex items-center gap-2"><input type="checkbox" checked={share} onChange={(e) => {
-            const on = e.target.checked;
-            if (on && !native()?.hasMediaAccess()) native()?.openMediaAccess();
-            setShare(on); localStorage.setItem("spotify", on ? "si" : "no");
-            if (!on) post("/api/app", { song: "" });
-          }} />Compartir lo que escucho en Spotify</label>
-          <p className="text-muted text-xs">Los demás usuarios verán la canción y el artista. Necesita el permiso «Acceso a notificaciones».</p>
-        </div>
-      )}
-      {!user.guest && (
-        <form className="space-y-2 p-4" onSubmit={async (e) => { e.preventDefault(); if (await post("/api/app", { discordId: form.discordId })) loadInfo(); }}>
-          <p className="text-sm">Conectar Discord y Spotify <Badges p={presence[user.id]} /></p>
-          <p className="text-muted text-xs">Únete a <a className="underline" href="https://discord.gg/lanyard">discord.gg/lanyard</a>, vincula Spotify en Discord y pega tu ID. Los usuarios del sitio verán tu estado y canción. Déjalo vacío y guarda para desconectar.</p>
-          <input className={field} placeholder={info.discord[user.id] ?? "ID o enlace de tu perfil de Discord"} value={form.discordId} onChange={(e) => setForm({ ...form, discordId: e.target.value })} />
-          <button className="w-full rounded-full border border-line py-2">Guardar</button>
-        </form>
-      )}
-      {user?.guest && <p className="p-4 text-sm text-amber-200">Acceso temporal de 24 horas. <button className="underline" onClick={() => setJoin(true)}>Registrarme para conservar mis chats</button></p>}
+    <main className="mx-auto flex h-dvh max-w-2xl flex-col lg:max-w-4xl" {...swipe}>
+      {top}
+      <div className="flex-1 overflow-y-auto">
+        {!perfil ? <>
+          <h2 className="px-4 text-3xl font-bold">Chats</h2>
+          <div className="p-4"><input className={field} placeholder="Buscar" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
+          {people.filter((p) => p.name.toLowerCase().includes(search.toLowerCase())).map((p) => (
+            <button key={p.id} className="flex w-full items-center gap-3 px-4 py-3 text-left" onClick={() => setChat(p)}>
+              <Face u={p} />
+              <span><span className="block font-bold">{p.name}</span><Badges p={presence[p.id]} />{info.songs[p.id] && <span className="text-muted block text-xs">Spotify: {info.songs[p.id]}</span>}</span>
+            </button>
+          ))}
+          {!people.length && <p className="text-muted px-4 text-sm">Aún no hay chats. Las personas que escriban en el foro aparecerán aquí.</p>}
+        </> : (
+          <div className="space-y-4 p-4">
+            <h2 className="text-3xl font-bold">Tu perfil</h2>
+            <div className="flex flex-col items-center gap-2">
+              <Face u={user} big />
+              <strong className="text-2xl">{user.name}</strong>
+              <Badges p={presence[user.id]} />
+              {!user.guest && <label className="text-grass cursor-pointer underline">Cambiar foto<input type="file" accept="image/*" hidden onChange={(e) => { newPhoto(e.target.files?.[0]); e.target.value = ""; }} /></label>}
+            </div>
+            {!user.guest ? <>
+              <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); saveProfile(user.photo); }}>
+                <h3 className="font-bold">Tus enlaces</h3>
+                {SITES.map((site) => <input key={site} className={field} placeholder={"Enlace de " + site} value={(links ?? user.links ?? {})[site] ?? ""} onChange={(e) => setLinks({ ...(links ?? user.links ?? {}), [site]: e.target.value })} />)}
+                <button className="w-full rounded-full bg-grass py-2 font-bold text-ink">Guardar enlaces</button>
+              </form>
+              <form className="space-y-2" onSubmit={async (e) => { e.preventDefault(); if (await post("/api/app", { discordId: form.discordId })) loadInfo(); }}>
+                <h3 className="font-bold">Estado de Discord</h3>
+                <p className="text-muted text-xs">Únete a <a className="underline" href="https://discord.gg/lanyard">discord.gg/lanyard</a> y pega tu ID. Vacío para desconectar.</p>
+                <input className={field} placeholder={info.discord[user.id] ?? "ID o enlace de tu perfil de Discord"} value={form.discordId} onChange={(e) => setForm({ ...form, discordId: e.target.value })} />
+                <button className="w-full rounded-full border border-line py-2">Guardar Discord</button>
+              </form>
+            </> : <p className="text-sm text-amber-200">Acceso temporal de 24 horas. <button className="underline" onClick={() => setJoin(true)}>Registrarme para conservar mis chats</button></p>}
+            {inApk && (
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={share} onChange={(e) => {
+                const on = e.target.checked;
+                if (on && !native()?.hasMediaAccess()) native()?.openMediaAccess();
+                setShare(on); localStorage.setItem("spotify", on ? "si" : "no");
+                if (!on) post("/api/app", { song: "" });
+              }} />Compartir lo que escucho en Spotify</label>
+            )}
+            <div className="border-t border-line pt-4 text-center">{salir}</div>
+          </div>
+        )}
+      </div>
       {note && <p role="status" className="px-4 text-sm text-amber-200">{note}</p>}
+      {bottom}
     </main>
   );
 
   return (
-    <main className="mx-auto flex h-dvh max-w-2xl flex-col lg:max-w-4xl">
+    <main className="mx-auto flex h-dvh max-w-2xl flex-col lg:max-w-4xl" {...swipe}>
       {con ? (
         <header className="flex items-center gap-3 border-b border-line p-3">
-          <button className={round} aria-label="Volver" onClick={() => { setChat(null); setMedia(null); setNote(""); }}>←</button>
-          <span><strong>{chat.name}</strong><Badges p={presence[con]} />{info.songs[con] && <span className="flex items-center gap-1 text-xs"><img src="/img/spotify.png" alt="Spotify" className="h-5 w-auto rounded" /><span className="text-muted">{info.songs[con]}</span></span>}</span>
+          <button className={round} aria-label="Volver" onClick={() => go(1)}>←</button>
+          <Face u={chat} />
+          <span><strong>{chat.name}</strong><Badges p={presence[con]} />
+            {info.songs[con] && <span className="text-muted block text-xs">Spotify: {info.songs[con]}</span>}
+            <span className="flex gap-3 text-xs">{Object.entries(chat.links ?? {}).map(([k, v]) => <a key={k} href={v} className="text-grass underline">{k}</a>)}</span></span>
         </header>
       ) : (
         <>
-      <nav className="grid grid-cols-2 border-b border-line">
-        {([["Foro", FORUM], ["Chats", null]] as const).map(([label, value]) => (
-          <button key={label} className={"py-3 font-bold " + ((chat as User | null)?.id === value?.id ? "border-b-2 border-grass text-grass" : "text-muted")} onClick={() => { setChat(value); setMedia(null); setNote(""); }}>{label}</button>
-        ))}
-      </nav>
+          {top}
+          <h2 className="px-4 pb-2 text-3xl font-bold">Foro</h2>
           <div className="space-y-1 border-b border-line bg-[#14201a] px-4 py-2 text-sm">
             <p>{info.notice.body || "La hora de apertura del servidor se anunciará aquí."}</p>
-            <p className="flex flex-wrap gap-3">
-              {salir}
-              {info.notice.drive && <a className="text-grass underline" href={info.notice.drive}>Archivos en Drive</a>}
-              <a className="underline" href="/">Qué va a pasar: web oficial</a>
-              {user.admin && <a className="underline" href="/admin">Panel de administrador</a>}
-            </p>
+            {info.notice.drive && <a className="text-grass underline" href={info.notice.drive}>Archivos en Drive</a>}
             {user.admin && (
               <details><summary>Editar aviso</summary>
                 <form className="space-y-2 pt-2" onSubmit={async (e) => { e.preventDefault(); if (await post("/api/app", { notice: form.notice, drive: form.drive })) loadInfo(); }}>
@@ -321,6 +386,7 @@ export default function AppChat() {
         {["audio", "video"].map((k) => <button key={k} type="button" className={round} disabled={!!recording && recording !== k} onClick={() => record(k === "video")}>{recording === k ? "■" : k === "audio" ? "🎙" : "🎥"}</button>)}
         <button className={round + " bg-grass text-ink"} aria-label="Enviar" disabled={!!recording}>➤</button>
       </form>
+      {!con && bottom}
     </main>
   );
 }
