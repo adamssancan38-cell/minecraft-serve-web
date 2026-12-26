@@ -30,8 +30,8 @@ export default function Admin() {
         <p>Base de datos: funcionando. Correo: {data.mail ? "configurado" : "sin configurar"}. Usuarios registrados: {data.users.length}. Bloqueos: {data.bans.length}.</p>
         <section className="space-y-2 rounded-md border border-line p-3">
           <h2>Aplicación móvil</h2>
-          <p role="status">{data.appPaused ? "Desactivada: los usuarios ven el aviso de pausa." : "Activada: los usuarios pueden entrar."}</p>
-          <button className={btn} onClick={() => act({ appPaused: !data.appPaused })}>{data.appPaused ? "Reactivar la app" : "Desactivar temporalmente"}</button>
+          <p role="status">{data.appPaused ? "Desactivada: en la app sale el error 404. El sitio web sigue funcionando." : "Aplicación activada."}</p>
+          <button className={btn} onClick={() => act({ appPaused: !data.appPaused })}>{data.appPaused ? "Activar la app" : "Desactivar temporalmente"}</button>
         </section>
         <div className="flex flex-wrap gap-2">
           {["Todos", "Registrados", "Anónimos", "Posibles bots"].map((f) => <button key={f} className={btn} aria-pressed={filter === f} style={filter === f ? { borderColor: "var(--color-grass)" } : undefined} onClick={() => setFilter(f)}>{f}</button>)}

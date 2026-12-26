@@ -1,8 +1,8 @@
-import { appPaused, getAdmin, prepare } from "@/lib/server";
+import { appPaused, prepare } from "@/lib/server";
 export const dynamic = "force-dynamic";
 
-/** Indica a la app móvil si está en pausa. El administrador siempre puede entrar. */
+/** Indica a la app móvil si fue desactivada desde el panel. */
 export async function GET() {
   await prepare();
-  return Response.json({ paused: (await appPaused()) && !(await getAdmin()) });
+  return Response.json({ paused: await appPaused() });
 }
