@@ -1,3 +1,4 @@
+import { attachDatabasePool } from "@vercel/functions";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 
@@ -18,11 +19,13 @@ function getPool(): Pool {
   const pool = new Pool({
     connectionString: databaseUrl,
     connectionTimeoutMillis: 8000,
-    idleTimeoutMillis: 10000,
+    idleTimeoutMillis: 5000,
     query_timeout: 12000,
     keepAlive: true,
   });
   pool.on("error", (e) => console.error("Conexión perdida:", e.message));
+  // Cierra las conexiones libres antes de que Vercel pause la función
+  attachDatabasePool(pool);
   globalForDb.__arenaNextJsPostgresqlPool = pool;
   return pool;
 }

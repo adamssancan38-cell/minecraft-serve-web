@@ -1,4 +1,5 @@
 "use client";
+import { every } from "@/lib/every";
 import { Gif } from "@/components/Gifs";
 import { useCallback, useEffect, useState } from "react";
 type M = { id: string; name: string; message: string; ip: string | null; userId: string | null; createdAt: string; file: boolean; admin: boolean; bot: boolean };
@@ -16,7 +17,7 @@ export default function Admin() {
     const d = await r.json().catch(() => ({ error: "El servidor no respondió." }));
     if (r.ok) { setData(d); setError(""); } else setError(d.error);
   }, []);
-  useEffect(() => { load(); const t = setInterval(load, 10000); return () => clearInterval(t); }, [load]);
+  useEffect(() => { load(); return every(load, 30000); }, [load]);
   async function act(body: object) {
     const r = await fetch("/api/admin", { method: "POST", body: JSON.stringify(body) });
     if (!r.ok) return alert((await r.json().catch(() => ({}))).error || "No se pudo.");

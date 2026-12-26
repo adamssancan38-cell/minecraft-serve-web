@@ -1,4 +1,5 @@
 "use client";
+import { every } from "@/lib/every";
 import { Gif, GifPicker, GifStudio } from "@/components/Gifs";
 // Vista de chat minimalista que usa la app Android; comparte servidor y cuentas con la web
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -78,7 +79,7 @@ export default function AppChat() {
     if (!share || !user?.id) return;
     const tick = () => fetch("/api/app", { method: "POST", body: JSON.stringify({ song: native()?.nowPlaying() ?? "" }) }).catch(() => {});
     tick();
-    const t = setInterval(tick, 20000);
+    const t = setInterval(tick, 60000); // sigue con la pantalla apagada para compartir la canción
     return () => clearInterval(t);
   }, [share, user?.id]);
   const [presence, setPresence] = useState<Record<string, Presence>>({});
@@ -95,7 +96,7 @@ export default function AppChat() {
     }));
     setPresence(Object.fromEntries(entries.filter((e) => e[1])));
   }, []);
-  useEffect(() => { loadInfo(); const t = setInterval(loadInfo, 30000); return () => clearInterval(t); }, [loadInfo, user?.id]);
+  useEffect(() => { loadInfo(); return every(loadInfo, 60000); }, [loadInfo, user?.id]);
   const [recording, setRecording] = useState("");
   const [emojis, setEmojis] = useState(false);
   const rec = useRef<MediaRecorder | null>(null);
@@ -128,10 +129,12 @@ export default function AppChat() {
     return () => { closed = true; stream?.getTracks().forEach((t) => t.stop()); };
   }, [camera]);
 
+  const retry = useRef(0);
   const session = useCallback(async () => {
+    clearTimeout(retry.current); // un solo reintento pendiente a la vez
     const r = await fetch("/api/auth", { cache: "no-store", signal: AbortSignal.timeout(15000) }).catch(() => null);
     if (r?.ok) { const d = await r.json(); setUser(d.user); setPeople(d.people ?? []); setRequests(d.requests ?? []); setReady(true); if (d.user) localStorage.setItem("sesion", JSON.stringify(d)); else localStorage.removeItem("sesion"); }
-    else setTimeout(session, 3000);
+    else retry.current = window.setTimeout(session, 10000);
   }, []);
   useEffect(() => {
     try {
@@ -152,8 +155,8 @@ export default function AppChat() {
     } catch { if (actual.current === con) setFailed(true); }
     finally { if (pending.current === key) pending.current = ""; }
   }, [con]);
-  useEffect(() => { session(); const t = setInterval(session, 30000); return () => clearInterval(t); }, [session]);
-  useEffect(() => { if (!chat) return; setFailed(false); setList(cache.current[con] ?? []); setLoading(!cache.current[con]); load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, [chat, con, load]);
+  useEffect(() => { session(); const stop = every(session, 60000); return () => { stop(); clearTimeout(retry.current); }; }, [session]);
+  useEffect(() => { if (!chat) return; setFailed(false); setList(cache.current[con] ?? []); setLoading(!cache.current[con]); load(); return every(load, 8000); }, [chat, con, load]);
 
   async function post(url: string, body: object) {
     setNote("");

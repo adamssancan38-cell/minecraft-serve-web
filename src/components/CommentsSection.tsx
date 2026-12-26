@@ -1,4 +1,5 @@
 "use client";
+import { every } from "@/lib/every";
 import { Gif } from "@/components/Gifs";
 import { useCallback, useEffect, useRef, useState } from "react";
 type Msg = { admin: boolean; id: string; name: string; message: string; anon: boolean; temp: boolean; userId: string | null; kind: string; createdAt: string };
@@ -107,7 +108,7 @@ export default function CommentsSection() {
     document.addEventListener("visibilitychange", back);
     return () => document.removeEventListener("visibilitychange", back);
   }, [session]);
-  useEffect(() => { load(); const t = setInterval(load, 8000); return () => clearInterval(t); }, [load]);
+  useEffect(() => { load(); return every(load, 15000); }, [load]);
 
   async function post(url: string, body: object) {
     setError("");

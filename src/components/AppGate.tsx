@@ -1,5 +1,6 @@
 "use client";
 
+import { every } from "@/lib/every";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 /** Dentro del APK muestra un error 404 cuando el administrador desactiva la app. En el navegador no cambia nada. */
@@ -25,10 +26,7 @@ export default function AppGate({ children }: { children: ReactNode }) {
     document.cookie = "apk=1; path=/; max-age=31536000; SameSite=Lax";
     if (localStorage.getItem("pausada")) setState("checking");
     check();
-    const timer = setInterval(check, 10000);
-    const back = () => { if (!document.hidden) check(); };
-    document.addEventListener("visibilitychange", back);
-    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", back); };
+    return every(check, 10000);
   }, [check]);
 
   if (state === "web" || state === "open") return <>{children}</>;
