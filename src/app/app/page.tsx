@@ -13,6 +13,18 @@ const read = (b: Blob) => new Promise<string>((ok) => { const r = new FileReader
 const field = "w-full rounded-full border border-line bg-ink px-4 py-2";
 const round = "grid h-10 min-w-10 place-items-center rounded-full border border-line px-2 text-sm";
 
+const ICONS = {
+  sticker: "M14 3H7a4 4 0 0 0-4 4v10a4 4 0 0 0 4 4h10a4 4 0 0 0 4-4v-7zM14 3c0 5 2 7 7 7M8 14c2 3 6 3 8 0M8.5 9h.01",
+  clip: "M20 11l-8.5 8.5a5 5 0 0 1-7-7L13 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L14 7",
+  camera: "M4 8h3l2-3h6l2 3h3v11H4zM12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7",
+  mic: "M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3M5 11a7 7 0 0 0 14 0M12 18v3",
+  send: "M4 4l17 8-17 8 3-8zM7 12h8",
+  trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",
+  image: "M4 5h16v14H4zM4 16l5-5 5 5 2-2 4 4M15 9h.01",
+  flip: "M4 9a8 8 0 0 1 14-3l2 2M20 4v4h-4M20 15a8 8 0 0 1-14 3l-2-2M4 20v-4h4",
+};
+const Icon = ({ n }: { n: keyof typeof ICONS }) => <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={ICONS[n]} /></svg>;
+
 const FORUM: User = { id: "foro", name: "Foro Papupanas" };
 type Presence = { discord_status: string; active_on_discord_web: boolean; listening_to_spotify: boolean; spotify: { song: string; artist: string } | null };
 
@@ -86,13 +98,26 @@ export default function AppChat() {
   const cache = useRef<Record<string, Msg[]>>({});
   const [loading, setLoading] = useState(true);
   const [secs, setSecs] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [attach, setAttach] = useState(false);
+  const [camera, setCamera] = useState<{ video: boolean; front: boolean } | null>(null);
+  const after = useRef<"preview" | "send" | "drop">("preview");
   const cam = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     if (!recording) return setSecs(0);
+    if (paused) return;
     const t = setInterval(() => setSecs((s) => s + 1), 1000);
     return () => clearInterval(t);
-  }, [recording]);
-  useEffect(() => { if (recording === "video" && cam.current) cam.current.srcObject = rec.current?.stream ?? null; }, [recording]);
+  }, [recording, paused]);
+  // Vista en vivo de la cámara
+  useEffect(() => {
+    if (!camera) return;
+    let stream: MediaStream | null = null, closed = false;
+    navigator.mediaDevices.getUserMedia({ audio: camera.video, video: { facingMode: camera.front ? "user" : "environment", width: { ideal: camera.video ? 480 : 1280 } } })
+      .then((x) => { if (closed) return x.getTracks().forEach((t) => t.stop()); stream = x; if (cam.current) cam.current.srcObject = x; })
+      .catch(() => { setCamera(null); setNote("Permite la cámara y el micrófono y toca otra vez."); });
+    return () => { closed = true; stream?.getTracks().forEach((t) => t.stop()); };
+  }, [camera]);
 
   const session = useCallback(async () => {
     const r = await fetch("/api/auth", { cache: "no-store" }).catch(() => null);
@@ -151,7 +176,8 @@ export default function AppChat() {
   }
   const tab = chat ? 0 : perfil ? 2 : 1;
   function go(i: number) {
-    setChat(i === 0 ? FORUM : null); setPerfil(i === 2);
+    if (rec.current) stop("drop");
+    setAttach(false); setEmojis(false); setChat(i === 0 ? FORUM : null); setPerfil(i === 2);
     setMenu(false); setLeaving(false); setMedia(null); setNote("");
   }
   const swipe = {
@@ -179,27 +205,67 @@ export default function AppChat() {
       {["Foro", "Chats", "Perfil"].map((label, i) => <button type="button" key={label} className={"py-4 text-lg font-bold " + (tab === i ? "text-grass" : "text-muted")} onClick={() => go(i)}>{label}</button>)}
     </nav>
   );
-  async function record(video: boolean) {
-    if (rec.current) return rec.current.stop();
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: video ? { width: 320 } : false });
-      const r = new MediaRecorder(stream, { audioBitsPerSecond: 32000, videoBitsPerSecond: 220000 });
-      const parts: Blob[] = [];
-      const limit = setTimeout(() => r.state !== "inactive" && r.stop(), 60000);
-      r.ondataavailable = (e) => parts.push(e.data);
-      r.onstop = async () => {
-        clearTimeout(limit); stream.getTracks().forEach((t) => t.stop()); rec.current = null; setRecording("");
-        setMedia(await read(new Blob(parts, { type: r.mimeType.split(";")[0] })));
-      };
-      rec.current = r; r.start(); setRecording(video ? "video" : "audio");
-    } catch { setNote("Permite el micrófono o la cámara y toca otra vez."); }
+  async function record(stream: MediaStream, kind: "audio" | "video") {
+    const r = new MediaRecorder(stream, { audioBitsPerSecond: 32000, videoBitsPerSecond: 220000 });
+    const parts: Blob[] = [];
+    let left = 600;
+    const limit = setInterval(() => { if (r.state === "recording" && --left <= 0) r.stop(); }, 100);
+    r.ondataavailable = (e) => parts.push(e.data);
+    r.onstop = async () => {
+      clearInterval(limit); stream.getTracks().forEach((t) => t.stop()); rec.current = null;
+      setRecording(""); setPaused(false); setCamera(null);
+      if (after.current === "drop") return;
+      const data = await read(new Blob(parts, { type: r.mimeType.split(";")[0] }));
+      if (after.current === "send") deliver(data); else setMedia(data);
+    };
+    after.current = "preview"; rec.current = r; r.start(); setRecording(kind);
   }
-  async function send(e: React.FormEvent) {
-    e.preventDefault();
-    if ((text.trim() || media) && await post("/api/comments", { message: text, media, to: con || null })) {
+  async function voice() {
+    setEmojis(false); setAttach(false); setNote("");
+    try { record(await navigator.mediaDevices.getUserMedia({ audio: true }), "audio"); }
+    catch { setNote("Permite el micrófono y toca otra vez."); }
+  }
+  const stop = (next: "preview" | "send" | "drop") => { after.current = next; rec.current?.stop(); };
+  function shutter() {
+    const v = cam.current;
+    if (!v?.srcObject) return;
+    if (camera?.video) return rec.current ? stop("preview") : void record(v.srcObject as MediaStream, "video");
+    const k = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight));
+    const c = document.createElement("canvas");
+    c.width = v.videoWidth * k; c.height = v.videoHeight * k;
+    c.getContext("2d")!.drawImage(v, 0, 0, c.width, c.height);
+    setMedia(c.toDataURL("image/jpeg", 0.8)); setCamera(null);
+  }
+  async function pickFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0]; e.target.value = "";
+    setAttach(false); setCamera(null); setNote("");
+    if (!f) return;
+    if (f.type.startsWith("image") && f.type !== "image/gif") {
+      const img = await createImageBitmap(f);
+      const k = Math.min(1, 1280 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = img.width * k; c.height = img.height * k;
+      c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+      return setMedia(c.toDataURL("image/jpeg", 0.8));
+    }
+    if (f.size > 3 * 1024 * 1024) return setNote("El archivo pesa más de 3 MB. Prueba uno más corto.");
+    if (f.type.startsWith("video")) {
+      const v = document.createElement("video");
+      v.preload = "metadata"; v.src = URL.createObjectURL(f);
+      await new Promise((ok) => { v.onloadedmetadata = ok; v.onerror = ok; });
+      if (!(v.duration <= 61)) return setNote("Máximo 1 minuto.");
+    }
+    setMedia(await read(f));
+  }
+  const gallery = <input type="file" hidden accept="image/*,video/mp4,video/webm" onChange={pickFile} />;
+  // Si "con" cambió mientras se grababa, el audio no se envía a otro chat
+  async function deliver(file: string | null) {
+    if (actual.current !== con) return;
+    if ((text.trim() || file) && await post("/api/comments", { message: text, media: file, to: con || null })) {
       setText(""); setMedia(null); setEmojis(false); load(); session();
     }
   }
+  function send(e: React.FormEvent) { e.preventDefault(); deliver(media); }
 
   if (!ready) return <p className="p-6 text-center">Cargando…</p>;
 
@@ -341,13 +407,6 @@ export default function AppChat() {
         </div>
       </div>
       {note && <p role="status" className="px-3 text-sm text-amber-200">{note}</p>}
-      {recording && (
-        <div className="space-y-2 px-3 py-2">
-          {recording === "video" && <video ref={cam} autoPlay muted playsInline className="max-h-48 rounded-lg" />}
-          <p className="flex items-center gap-2 text-sm"><span className="h-3 w-3 animate-pulse rounded-full bg-red-500" />{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, "0")}
-            <span className="flex h-5 items-center gap-1">{[8, 16, 12, 20, 10, 18, 9, 14].map((h, i) => <span key={i} className="w-1 animate-pulse rounded bg-grass" style={{ height: h, animationDelay: `${i * 120}ms` }} />)}</span></p>
-        </div>
-      )}
       {media && (
         <div className="space-y-1 px-3 py-2 text-sm">
           {media.startsWith("data:image") && <img src={media} alt="Vista previa" className="max-h-48 rounded-lg" />}
@@ -357,35 +416,50 @@ export default function AppChat() {
         </div>
       )}
       {emojis && <div className="flex flex-wrap gap-3 px-3 text-2xl">{["😀","😂","😍","😎","😢","😡","👍","🙏","🔥","🎉","❤️","⛏️"].map((x) => <button key={x} onClick={() => setText((t) => t + x)}>{x}</button>)}</div>}
-      <form onSubmit={send} className="flex flex-wrap items-center gap-2 border-t border-line p-2">
-        <button type="button" className={round} aria-label="Emojis" onClick={() => setEmojis(!emojis)}>🙂</button>
-        <input className="min-w-0 flex-1 rounded-full border border-line bg-ink px-4 py-2" placeholder="Mensaje" value={text} onChange={(e) => setText(e.target.value)} />
-        <label className={round + " cursor-pointer"} aria-label="Abrir galería">
-          <img src="/img/galeria.png" alt="" className="h-6 w-6 rounded" />
-          <input type="file" hidden accept="image/*,video/mp4,video/webm" onChange={async (e) => {
-            const f = e.target.files?.[0]; e.target.value = "";
-            if (!f) return;
-            if (f.type.startsWith("image") && f.type !== "image/gif") {
-              const img = await createImageBitmap(f);
-              const k = Math.min(1, 1280 / Math.max(img.width, img.height));
-              const c = document.createElement("canvas");
-              c.width = img.width * k; c.height = img.height * k;
-              c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
-              return setMedia(c.toDataURL("image/jpeg", 0.8));
-            }
-            if (f.size > 3 * 1024 * 1024) return setNote("El archivo pesa más de 3 MB. Prueba uno más corto.");
-            if (f.type.startsWith("video")) {
-              const v = document.createElement("video");
-              v.preload = "metadata"; v.src = URL.createObjectURL(f);
-              await new Promise((ok) => { v.onloadedmetadata = ok; v.onerror = ok; });
-              if (!(v.duration <= 61)) return setNote("Máximo 1 minuto.");
-            }
-            setMedia(await read(f));
-          }} />
-        </label>
-        {["audio", "video"].map((k) => <button key={k} type="button" className={round} disabled={!!recording && recording !== k} onClick={() => record(k === "video")}>{recording === k ? "■" : k === "audio" ? "🎙" : "🎥"}</button>)}
-        <button className={round + " bg-grass text-ink"} aria-label="Enviar" disabled={!!recording}>➤</button>
-      </form>
+      {attach && (
+        <div className="mx-2 mb-1 flex justify-around rounded-2xl bg-[#1f2622] p-4 text-xs">
+          <label className="flex cursor-pointer flex-col items-center gap-1"><Icon n="image" />Galería{gallery}</label>
+          <button type="button" className="flex flex-col items-center gap-1" onClick={() => { setAttach(false); setCamera({ video: false, front: false }); }}><Icon n="camera" />Cámara</button>
+        </div>
+      )}
+      {recording === "audio" ? (
+        <div className="space-y-3 bg-[#1f2622] p-3">
+          <p className="flex items-center gap-3"><span className="h-3 w-3 rounded-full bg-red-500" />{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, "0")}
+            <span className="flex h-6 flex-1 items-center justify-end gap-1">{Array.from({ length: 24 }, (_, i) => <span key={i} className={"w-1 rounded bg-neutral-400 " + (paused ? "" : "animate-pulse")} style={{ height: 6 + ((i * 7) % 18), animationDelay: `${i * 90}ms` }} />)}</span></p>
+          <div className="flex items-center justify-between">
+            <button type="button" aria-label="Borrar audio" className="p-2 text-red-400" onClick={() => stop("drop")}><Icon n="trash" /></button>
+            <button type="button" className="rounded-full border border-line px-8 py-2" onClick={() => { if (paused) rec.current?.resume(); else rec.current?.pause(); setPaused(!paused); }}>{paused ? "Seguir" : "❚❚ Pausar"}</button>
+            <button type="button" aria-label="Enviar audio" className="grid h-12 w-12 place-items-center rounded-full bg-grass text-ink" onClick={() => stop("send")}><Icon n="send" /></button>
+          </div>
+        </div>
+      ) : (
+        <form onSubmit={send} className="flex items-center gap-2 p-2">
+          <div className="flex min-w-0 flex-1 items-center gap-1 rounded-full bg-[#1f2622] px-2 text-white">
+            <button type="button" className="p-2" aria-label="Emojis" onClick={() => { setEmojis(!emojis); setAttach(false); }}><Icon n="sticker" /></button>
+            <input className="min-w-0 flex-1 bg-transparent py-3 outline-none" placeholder="Mensaje" value={text} onChange={(e) => setText(e.target.value)} />
+            <button type="button" className="p-2" aria-label="Adjuntar" onClick={() => { setAttach(!attach); setEmojis(false); }}><Icon n="clip" /></button>
+            {!text && <button type="button" className="p-2" aria-label="Cámara" onClick={() => setCamera({ video: false, front: false })}><Icon n="camera" /></button>}
+          </div>
+          {text.trim() || media
+            ? <button key="enviar" className="grid h-12 w-12 place-items-center rounded-full bg-grass text-ink" aria-label="Enviar"><Icon n="send" /></button>
+            : <button key="voz" type="button" className="grid h-12 w-12 place-items-center rounded-full bg-grass text-ink" aria-label="Grabar audio" onClick={voice}><Icon n="mic" /></button>}
+        </form>
+      )}
+      {camera && (
+        <div className="fixed inset-0 z-50 flex flex-col bg-black text-white" onTouchStart={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()}>
+          <button type="button" className="self-start p-4 text-2xl" aria-label="Cerrar cámara" onClick={() => { if (rec.current) stop("drop"); setCamera(null); }}>✕</button>
+          <video ref={cam} autoPlay muted playsInline className="min-h-0 flex-1 object-contain" />
+          {recording && <p className="text-center text-red-400">● {secs} s / 60</p>}
+          <div className="flex items-center justify-around p-4">
+            <label className="cursor-pointer p-3" aria-label="Galería"><Icon n="image" />{gallery}</label>
+            <button type="button" aria-label="Capturar" onClick={shutter} className={"h-20 w-20 rounded-full border-4 border-white " + (camera.video ? "bg-red-600" : "bg-white/80")} />
+            <button type="button" className="p-3" aria-label="Cambiar cámara" disabled={!!recording} onClick={() => setCamera({ ...camera, front: !camera.front })}><Icon n="flip" /></button>
+          </div>
+          <div className="flex justify-center gap-8 pb-6">
+            {["Video", "Foto"].map((m) => <button type="button" key={m} disabled={!!recording} className={(m === "Video") === camera.video ? "font-bold" : "opacity-60"} onClick={() => setCamera({ ...camera, video: m === "Video" })}>{m}</button>)}
+          </div>
+        </div>
+      )}
       {!con && bottom}
     </main>
   );
