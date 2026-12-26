@@ -130,8 +130,14 @@ export default function AppChat() {
 
   const session = useCallback(async () => {
     const r = await fetch("/api/auth", { cache: "no-store", signal: AbortSignal.timeout(15000) }).catch(() => null);
-    if (r?.ok) { const d = await r.json(); setUser(d.user); setPeople(d.people ?? []); setRequests(d.requests ?? []); setReady(true); }
+    if (r?.ok) { const d = await r.json(); setUser(d.user); setPeople(d.people ?? []); setRequests(d.requests ?? []); setReady(true); if (d.user) localStorage.setItem("sesion", JSON.stringify(d)); else localStorage.removeItem("sesion"); }
     else setTimeout(session, 3000);
+  }, []);
+  useEffect(() => {
+    try {
+      const d = JSON.parse(localStorage.getItem("sesion") ?? "null");
+      if (d?.user) { setUser(d.user); setPeople(d.people ?? []); setRequests(d.requests ?? []); setReady(true); }
+    } catch {}
   }, []);
   const load = useCallback(async () => {
     const key = con || "foro";
@@ -163,7 +169,7 @@ export default function AppChat() {
     if (share) await post("/api/app", { song: "" });
     const r = await fetch("/api/auth", { method: "DELETE" }).catch(() => null);
     if (!r?.ok) return setNote("No se pudo cerrar la sesión. Revisa tu conexión.");
-    localStorage.removeItem("spotify");
+    localStorage.removeItem("spotify"); localStorage.removeItem("sesion");
     cache.current = {};
     setShare(false); setList([]); setPeople([]); setRequests([]); setProfile(null); setFriendsTab(false); setUser(null); setChat(FORUM);
     setMode(""); setJoin(false); setLeaving(false); setPerfil(false); setMenu(false); setLinks(null); setText(""); setMedia(null); setNote("");
@@ -196,7 +202,7 @@ export default function AppChat() {
     setMenu(false); setLeaving(false); setMedia(null); setNote("");
   }
   const swipe = {
-    onTouchStart: (e: React.TouchEvent) => { touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; },
+    onTouchStart: (e: React.TouchEvent) => { touch.current = { x: (e.target as HTMLElement).closest("input,video,audio") ? NaN : e.touches[0].clientX, y: e.touches[0].clientY }; },
     onTouchEnd: (e: React.TouchEvent) => {
       const dx = e.changedTouches[0].clientX - touch.current.x, dy = e.changedTouches[0].clientY - touch.current.y;
       if (!con && !recording && Math.abs(dx) > 80 && Math.abs(dx) > 2 * Math.abs(dy)) go(Math.max(0, Math.min(4, tab + (dx < 0 ? 1 : -1))));

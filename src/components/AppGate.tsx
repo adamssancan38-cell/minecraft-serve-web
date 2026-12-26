@@ -10,10 +10,11 @@ export default function AppGate({ children }: { children: ReactNode }) {
     const r = await fetch("/api/estado", { cache: "no-store", signal: AbortSignal.timeout(15000) }).catch(() => null);
     const d = r?.ok ? await r.json().catch(() => null) : null;
     // Si no hay respuesta, se conserva el estado anterior
-    if (!d) return setState((before) => (before === "checking" ? (localStorage.getItem("pausada") ? "paused" : "open") : before));
+    if (!d) return setState((before) => (before === "checking" ? "paused" : before));
     if (d.paused) {
       // Cierra la sesión solo en la app; la del navegador es aparte
       if (!localStorage.getItem("pausada") && (await fetch("/api/auth", { method: "DELETE" }).then((x) => x.ok).catch(() => false))) localStorage.setItem("pausada", "1");
+      localStorage.removeItem("sesion");
       return setState("paused");
     }
     setState(localStorage.getItem("pausada") ? "back" : "open");
@@ -22,7 +23,7 @@ export default function AppGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!("Papupanas" in window)) return;
     document.cookie = "apk=1; path=/; max-age=31536000; SameSite=Lax";
-    setState("checking");
+    if (localStorage.getItem("pausada")) setState("checking");
     check();
     const timer = setInterval(check, 10000);
     const back = () => { if (!document.hidden) check(); };

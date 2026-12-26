@@ -61,7 +61,8 @@ function animate(frames: Uint8Array[], ms: number) {
     while (at + 8 <= f.length) {
       const tag = String.fromCharCode(...f.slice(at, at + 4));
       const len = new DataView(f.buffer).getUint32(at + 4, true), end = at + 8 + len + (len % 2);
-      if (tag !== "VP8X") inner = inner.concat(Array.from(f.slice(at, end)));
+      // Dentro de un cuadro solo van los datos de imagen; un perfil de color dañaría el archivo
+      if (["VP8 ", "VP8L", "ALPH"].includes(tag)) inner = inner.concat(Array.from(f.slice(at, end)));
       at = end;
     }
     const data = [0, 0, 0, 0, 0, 0, ...le(511, 3), ...le(511, 3), ...le(ms, 3), 2].concat(inner);
@@ -70,47 +71,79 @@ function animate(frames: Uint8Array[], ms: number) {
   return new Blob([new Uint8Array([82, 73, 70, 70, ...le(body.length, 4)]), new Uint8Array(body)], { type: "image/webp" });
 }
 
-const load = (src: string) => new Promise<HTMLVideoElement>((ok, no) => { const v = document.createElement("video"); v.playsInline = true; v.preload = "auto"; v.onloadeddata = () => ok(v); v.onerror = no; v.src = src; });
-const seek = (v: HTMLVideoElement, t: number) => new Promise((ok) => { v.onseeked = ok; v.currentTime = t; });
+// Ninguna espera queda colgada: si el teléfono no responde, se avisa
+const wait = <T,>(p: Promise<T>, ms = 8000) => Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new Error("El teléfono no pudo leer este video. Prueba con un MP4.")), ms))]);
+function open(src: string) {
+  const v = document.createElement("video");
+  v.playsInline = true; v.preload = "auto"; v.src = src;
+  v.style.cssText = "position:fixed;width:2px;height:2px;opacity:0;pointer-events:none";
+  document.body.appendChild(v);
+  const ready = new Promise<void>((ok, no) => { v.onloadeddata = () => ok(); v.onerror = () => no(new Error("Este formato de video no es compatible.")); });
+  v.load();
+  return { v, ready };
+}
+const seek = (v: HTMLVideoElement, t: number) => wait(new Promise((ok) => { v.onseeked = ok; v.currentTime = t; }));
 
-async function makeImage(src: string, start: number, secs: number) {
-  const v = await load(src);
-  const c = document.createElement("canvas");
-  c.width = c.height = 512;
-  const side = Math.min(v.videoWidth, v.videoHeight);
-  // Baja cuadros y calidad hasta que quepa en 500 KB
-  for (const [fps, q] of [[10, 0.5], [8, 0.3], [6, 0.2], [4, 0.1]]) {
-    const frames: Uint8Array[] = [];
-    for (let i = 0; i < Math.floor(secs * fps); i++) {
+async function makeImage(src: string, start: number, secs: number, progress: (n: number) => void) {
+  const { v, ready } = open(src);
+  try {
+    v.muted = true;
+    await wait(ready);
+    const side = Math.min(v.videoWidth, v.videoHeight);
+    const fps = 8, total = Math.max(1, Math.floor(secs * fps));
+    // El video se recorre una sola vez; luego solo se baja la calidad si pesa mucho
+    const shots: HTMLCanvasElement[] = [];
+    for (let i = 0; i < total; i++) {
       await seek(v, start + i / fps + 0.001);
-      c.getContext("2d")!.drawImage(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side, side, 0, 0, 512, 512);
-      const b = await new Promise<Blob | null>((ok) => c.toBlob(ok, "image/webp", q));
-      if (b?.type !== "image/webp") throw new Error("Este teléfono no puede crear WebP.");
-      frames.push(new Uint8Array(await b.arrayBuffer()));
+      const shot = document.createElement("canvas");
+      shot.width = shot.height = 320;
+      shot.getContext("2d")!.drawImage(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side, side, 0, 0, 320, 320);
+      shots.push(shot);
+      progress(Math.round((i / total) * 70));
     }
-    const out = animate(frames, Math.round(1000 / fps));
-    if (out.size <= 500 * 1024) return read(out);
-  }
-  throw new Error("Aún pesa más de 500 KB. Elige un fragmento más corto.");
+    const c = document.createElement("canvas");
+    c.width = c.height = 512;
+    for (const [step, q] of [[1, 0.5], [1, 0.2], [2, 0.2], [2, 0.05], [4, 0.05]]) {
+      const frames: Uint8Array[] = [];
+      let size = 0;
+      for (let i = 0; i < shots.length && size <= 500 * 1024; i += step) {
+        c.getContext("2d")!.drawImage(shots[i], 0, 0, 512, 512);
+        const b = await new Promise<Blob | null>((ok) => c.toBlob(ok, "image/webp", q));
+        if (b?.type !== "image/webp") throw new Error("Este teléfono no puede crear WebP.");
+        frames.push(new Uint8Array(await b.arrayBuffer()));
+        size += b.size + 24;
+      }
+      progress(85);
+      if (size > 500 * 1024) continue;
+      const out = animate(frames, Math.round((1000 * step) / fps));
+      if (out.size <= 500 * 1024) return read(out);
+    }
+    throw new Error("Aún pesa más de 500 KB. Elige un fragmento más corto.");
+  } finally { v.remove(); }
 }
 
 async function makeAudio(src: string, start: number, secs: number) {
-  const v = await load(src);
+  const { v, ready } = open(src);
   const ctx = new AudioContext();
-  const out = ctx.createMediaStreamDestination();
-  ctx.createMediaElementSource(v).connect(out);
-  await ctx.resume();
-  await seek(v, start);
-  const type = MediaRecorder.isTypeSupported("audio/mp4") ? "audio/mp4" : "audio/webm";
-  const rec = new MediaRecorder(out.stream, { mimeType: type, audioBitsPerSecond: 48000 });
-  const parts: Blob[] = [];
-  rec.ondataavailable = (e) => parts.push(e.data);
-  const done = new Promise((ok) => (rec.onstop = ok));
-  await v.play();
-  rec.start();
-  await new Promise((ok) => setTimeout(ok, secs * 1000));
-  rec.stop(); v.pause(); await done; ctx.close();
-  return read(new Blob(parts, { type }));
+  try {
+    // Se activa de inmediato, mientras el toque del botón todavía cuenta
+    const unlock = v.play().then(() => v.pause()).catch(() => {});
+    const resumed = ctx.resume();
+    await wait(Promise.all([ready, unlock, resumed]));
+    const out = ctx.createMediaStreamDestination();
+    ctx.createMediaElementSource(v).connect(out);
+    await seek(v, start);
+    const type = MediaRecorder.isTypeSupported("audio/mp4") ? "audio/mp4" : "audio/webm";
+    const rec = new MediaRecorder(out.stream, { mimeType: type, audioBitsPerSecond: 48000 });
+    const parts: Blob[] = [];
+    rec.ondataavailable = (e) => parts.push(e.data);
+    const done = new Promise((ok) => (rec.onstop = ok));
+    await wait(v.play());
+    rec.start();
+    await new Promise((ok) => setTimeout(ok, secs * 1000));
+    rec.stop(); v.pause(); await done;
+    return read(new Blob(parts, { type }));
+  } finally { ctx.close(); v.remove(); }
 }
 
 export function GifStudio() {
@@ -152,9 +185,12 @@ export function GifStudio() {
     setBusy(true); setNote("Creando en tu teléfono…");
     video.current?.pause();
     try {
-      // El audio va primero, mientras el toque del botón sigue activo
-      const audio = sound ? await makeAudio(src, start, length) : null;
-      const image = await makeImage(src, start, length);
+      // Audio e imagen se preparan a la vez; el audio empieza primero, con el toque del botón
+      const [audio, image] = await Promise.all([
+        sound ? makeAudio(src, start, length) : null,
+        makeImage(src, start, length, (n) => setNote(`Creando el GIF: ${n}%`)),
+      ]);
+      setNote("Subiendo…");
       const r = await fetch("/api/gifs", { method: "POST", body: JSON.stringify({ image, audio }) });
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "No se pudo guardar.");
       setSrc(""); setNote("GIF guardado."); reload();
