@@ -14,8 +14,9 @@ export async function GET(req: Request) {
   const where = con ? "(user_id = $1 AND to_id = $2) OR (user_id = $2 AND to_id = $1)" : "to_id IS NULL";
   const { rows } = await pool.query(
     `SELECT id, user_id AS "userId", name, message, user_id IS NULL AS anon, expires_at IS NOT NULL AS temp, created_at AS "createdAt", split_part(substr(image, 6, 40), '/', 1) AS kind,
-     user_id IS NOT NULL AND user_id = (SELECT id FROM users WHERE email = $${con ? 3 : 1}) AS admin
-     FROM comments WHERE ${where} ORDER BY created_at DESC LIMIT 50`, con ? [me, con, adminEmail()] : [adminEmail()]);
+     user_id IS NOT NULL AND user_id = (SELECT id FROM users WHERE email = $${con ? 3 : 1}) AS admin,
+     user_id IS NOT NULL AND user_id = $${con ? 4 : 2} AS mine
+     FROM comments WHERE ${where} ORDER BY created_at DESC LIMIT 50`, con ? [me, con, adminEmail(), me] : [adminEmail(), me]);
   return Response.json(rows);
 }
 
@@ -29,7 +30,7 @@ export async function POST(req: Request) {
   if (!message && !media) return fail("Escribe un mensaje o adjunta un archivo.");
   if (media && (media.length > 3_000_000 || !MEDIA.test(media))) return fail("El archivo no es válido o pesa más de 2 MB.");
   const uid = await getCookie("uid");
-  const user = uid ? (await pool.query("SELECT name, email FROM users WHERE id = $1", [uid])).rows[0] : null;
+  const user = uid ? (await pool.query("SELECT name, email, expires_at IS NOT NULL AS guest FROM users WHERE id = $1", [uid])).rows[0] : null;
   const ip = clientIp(req);
   if (await banned(ip, uid)) return fail("El administrador bloqueó tus mensajes.", 403);
   if (to && !user) return fail("Inicia sesión para usar el chat privado.", 401);
@@ -41,8 +42,8 @@ export async function POST(req: Request) {
   const name = user?.name ?? (String(b.name ?? "").trim().slice(0, 40) || "Anónimo");
   await pool.query(
     `INSERT INTO comments (name, email, message, image, user_id, to_id, anon_id, expires_at, media_expires_at, ip)
-     VALUES ($1,$2,$3,$4,$5,$6,$7, CASE WHEN $5::uuid IS NULL THEN now() + interval '24 hours' END, CASE WHEN $4::text IS NOT NULL THEN now() + interval '24 hours' END, $8)`,
-    [name, user?.email ?? "", message, media, user ? uid : null, to, anon, ip]);
+     VALUES ($1,$2,$3,$4,$5,$6,$7, CASE WHEN $5::uuid IS NULL THEN now() + interval '24 hours' ELSE (SELECT expires_at FROM users WHERE id = $5) END, CASE WHEN $4::text IS NOT NULL THEN now() + interval '24 hours' END, $8)`,
+    [name, user && !user.guest ? user.email : "", message, media, user ? uid : null, to, anon, ip]);
   if (!to) await avisarAdmin(name, user?.email ?? "anónimo", message, media?.startsWith("data:image") ? media : null);
   return Response.json({ ok: true }, { status: 201 });
 }

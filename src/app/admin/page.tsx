@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 type M = { id: string; name: string; message: string; ip: string | null; userId: string | null; createdAt: string; file: boolean; admin: boolean; bot: boolean };
-type Data = { messages: M[]; users: number; bans: { value: string; label: string }[]; chats: { from: string; to: string; total: number }[]; mail: boolean };
+type Data = { messages: M[]; users: { id: string; name: string; email: string }[]; bans: { value: string; label: string }[]; chats: { from: string; to: string; total: number }[]; mail: boolean };
 const btn = "rounded-md border border-line px-3 py-1 text-sm hover:border-grass";
 
 export default function Admin() {
@@ -27,7 +27,7 @@ export default function Admin() {
       <a href="/" className="underline">Volver al sitio</a>
       {error && <p role="alert" className="text-red-300">{error}</p>}
       {data && <>
-        <p>Base de datos: funcionando. Correo: {data.mail ? "configurado" : "sin configurar"}. Usuarios registrados: {data.users}. Bloqueos: {data.bans.length}.</p>
+        <p>Base de datos: funcionando. Correo: {data.mail ? "configurado" : "sin configurar"}. Usuarios registrados: {data.users.length}. Bloqueos: {data.bans.length}.</p>
         <div className="flex flex-wrap gap-2">
           {["Todos", "Registrados", "Anónimos", "Posibles bots"].map((f) => <button key={f} className={btn} aria-pressed={filter === f} style={filter === f ? { borderColor: "var(--color-grass)" } : undefined} onClick={() => setFilter(f)}>{f}</button>)}
           {confirming
@@ -50,6 +50,15 @@ export default function Admin() {
           ))}
           {!shown.length && <li className="text-muted">No hay mensajes en esta vista.</li>}
         </ul>
+        <h2>Usuarios registrados</h2>
+        {data.users.map((u) => {
+          const blocked = data.bans.some((b) => b.value === u.id);
+          return (
+            <p key={u.id} className="flex flex-wrap items-center gap-2">{u.name} <span className="text-muted break-all">{u.email}</span>
+              <button className={btn} onClick={() => act(blocked ? { unban: u.id } : { ban: u.id, label: `Cuenta de ${u.name}` })}>{blocked ? "Desbloquear" : "Bloquear"}</button>
+            </p>
+          );
+        })}
         <h2>Bloqueados</h2>
         {data.bans.map((b) => <p key={b.value} className="flex items-center gap-2">{b.label} <button className={btn} onClick={() => act({ unban: b.value })}>Desbloquear</button></p>)}
         {!data.bans.length && <p className="text-muted">Nadie bloqueado.</p>}

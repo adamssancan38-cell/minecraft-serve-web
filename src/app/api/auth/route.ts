@@ -9,9 +9,9 @@ export async function GET() {
   await prepare();
   const id = await getCookie("uid");
   if (!id) return Response.json({ user: null, people: [] });
-  const user = (await pool.query("SELECT id, name, email, color, links, photo, friends, date_part('year', age(birth)) AS age, to_char(birth, 'MM-DD') = to_char(now() AT TIME ZONE 'America/Guayaquil', 'MM-DD') AS birthday FROM users WHERE id = $1", [id])).rows[0] ?? null;
+  const user = (await pool.query("SELECT id, name, email, expires_at IS NOT NULL AS guest, color, links, photo, friends, date_part('year', age(birth)) AS age, to_char(birth, 'MM-DD') = to_char(now() AT TIME ZONE 'America/Guayaquil', 'MM-DD') AS birthday FROM users WHERE id = $1", [id])).rows[0] ?? null;
   // Solo personas registradas que han escrito en el foro
-  const people = (await pool.query("SELECT id, name, color, links, photo FROM users u WHERE id <> $1 AND EXISTS (SELECT 1 FROM comments c WHERE c.user_id = u.id AND c.to_id IS NULL) OR (id <> $1 AND id = ANY((SELECT friends FROM users WHERE id = $1)::uuid[])) ORDER BY name", [id])).rows;
+  const people = (await pool.query("SELECT id, name, color, links, photo FROM users u WHERE id <> $1 AND EXISTS (SELECT 1 FROM comments c WHERE c.user_id = u.id AND c.to_id IS NULL) OR EXISTS (SELECT 1 FROM comments c WHERE c.user_id = u.id AND c.to_id = $1) OR (id <> $1 AND id = ANY((SELECT friends FROM users WHERE id = $1)::uuid[])) ORDER BY name", [id])).rows;
   // Amistad: ambos se agregaron. Solicitud: me agregó y todavía no respondo
   const requests = (await pool.query("SELECT u.id, u.name, u.photo, u.color, u.links FROM users u JOIN users me ON me.id = $1 WHERE $1::uuid = ANY(u.friends) AND NOT u.id = ANY(me.friends)", [id])).rows;
   if (user) user.admin = !!adminEmail() && user.email === adminEmail();
@@ -25,6 +25,12 @@ export async function POST(req: Request) {
   const email = String(b.email ?? "").trim().toLowerCase();
   const pass = String(b.password ?? "");
   const name = String(b.name ?? "").trim().slice(0, 40);
+  if (b.guest) {
+    if (await banned(clientIp(req))) return fail("No puedes entrar.", 403);
+    const g = (await pool.query("INSERT INTO users (name, email, password, expires_at) VALUES ('Anónimo ' || floor(1000 + random() * 9000), gen_random_uuid() || '@invitado', $1, now() + interval '24 hours') RETURNING id", [hash(crypto.randomUUID())])).rows[0];
+    await setCookie("uid", g.id);
+    return Response.json({ ok: true });
+  }
   if (!email.includes("@")) return fail("Escribe un correo válido.");
   const user = (await pool.query("SELECT * FROM users WHERE email = $1", [email])).rows[0];
   // Primer ingreso del administrador: solo el correo, y el enlace prueba que es suyo
@@ -42,11 +48,18 @@ export async function POST(req: Request) {
     return Response.json({ message: "Revisa tu correo (y el spam). El enlace dura 2 días." });
   }
   if (!user || !verify(pass, user.password)) return fail("Correo o contraseña incorrectos.", 401);
+  // Si venía como invitado, sus conversaciones pasan a la cuenta
+  const before = await getCookie("uid");
+  if (before && (await pool.query("SELECT 1 FROM users WHERE id = $1 AND expires_at IS NOT NULL", [before])).rowCount) {
+    await pool.query("UPDATE comments SET user_id = $1, expires_at = NULL WHERE user_id = $2", [user.id, before]);
+    await pool.query("UPDATE comments SET to_id = $1 WHERE to_id = $2", [user.id, before]);
+    await pool.query("DELETE FROM users WHERE id = $1", [before]);
+  }
   await setCookie("uid", user.id);
   // Los mensajes anónimos de este navegador pasan a la cuenta y dejan de vencer
   const anon = await getCookie("anon");
   if (anon) await pool.query("UPDATE comments SET user_id = $1, expires_at = NULL, anon_id = NULL WHERE anon_id = $2", [user.id, anon]);
-  return Response.json({ ok: true });
+  return Response.json({ ok: true, next: email === adminEmail() ? "/admin" : undefined });
 }
 
 export async function DELETE() {

@@ -9,19 +9,19 @@ export async function GET() {
   const q = async (sql: string, v: string[] = []) => (await pool.query(sql, v)).rows;
   const [messages, users, bans, chats] = await Promise.all([
     // "Posible bot" es una señal para revisar, no una certeza
-    q(`SELECT c.id, c.name, c.message, c.ip, c.user_id AS "userId", c.created_at AS "createdAt", c.image IS NOT NULL AS file,
+    q(`SELECT c.id, c.name, c.message, c.ip, CASE WHEN u.expires_at IS NULL THEN c.user_id END AS "userId", c.created_at AS "createdAt", c.image IS NOT NULL AS file,
         COALESCE(u.email = $1, false) AS admin,
         (SELECT count(*) FROM comments x WHERE x.ip = c.ip AND x.created_at BETWEEN c.created_at - interval '10 minutes' AND c.created_at) >= 5
         OR (c.message <> '' AND (SELECT count(*) FROM comments x WHERE x.message = c.message) >= 3)
         OR c.message ~* 'https?://.*https?://' AS bot
       FROM comments c LEFT JOIN users u ON u.id = c.user_id WHERE c.to_id IS NULL ORDER BY c.created_at DESC LIMIT 200`, [adminEmail()]),
-    q("SELECT count(*)::int AS total FROM users"),
+    q("SELECT id, name, email FROM users WHERE expires_at IS NULL ORDER BY name"),
     q("SELECT value, label FROM bans ORDER BY created_at DESC"),
     // De los chats privados solo se muestra la actividad, nunca el contenido
     q(`SELECT a.name AS "from", b.name AS "to", count(*)::int AS total FROM comments c JOIN users a ON a.id = c.user_id JOIN users b ON b.id = c.to_id
       GROUP BY a.name, b.name ORDER BY total DESC LIMIT 50`),
   ]);
-  return Response.json({ messages, users: users[0].total, bans, chats, mail: !!(process.env.SMTP_USER && process.env.SMTP_PASS && process.env.SITE_URL) });
+  return Response.json({ messages, users, bans, chats, mail: !!(process.env.SMTP_USER && process.env.SMTP_PASS && process.env.SITE_URL) });
 }
 
 export async function POST(req: Request) {

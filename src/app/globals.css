@@ -44,3 +44,9 @@ h3 { font-weight: 800; }
 .lift:hover { transform: translateY(-4px); border-color: var(--color-grass); }
 @supports (animation-timeline: view()) { .reveal { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 60%; } }
 @media (prefers-reduced-motion: reduce) { *, .reveal { animation: none !important; transition: none !important; } html { scroll-behavior: auto; } }
+
+/* Pantallas: celular, tablet y TV */
+img, video, audio { max-width: 100%; }
+:focus-visible { outline: 3px solid #6fbf73; outline-offset: 2px; }
+@media (max-width: 640px) { nav a, nav button { font-size: 12px; padding: 6px 8px; } }
+@media (min-width: 1600px) { html { font-size: 20px; } }

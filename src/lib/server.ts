@@ -43,8 +43,15 @@ export async function prepare() {
     ALTER TABLE users ADD COLUMN IF NOT EXISTS birth date; ALTER TABLE invites ADD COLUMN IF NOT EXISTS birth date;
     ALTER TABLE comments ADD COLUMN IF NOT EXISTS ip text;
     CREATE TABLE IF NOT EXISTS bans (value text PRIMARY KEY, label text, created_at timestamptz NOT NULL DEFAULT now());
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS expires_at timestamptz;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS discord_id text;
+    CREATE TABLE IF NOT EXISTS notice (id int PRIMARY KEY, body text NOT NULL DEFAULT '', drive text NOT NULL DEFAULT '');
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS song text, ADD COLUMN IF NOT EXISTS song_at timestamptz;
   `).catch((e) => { ready = null; throw e; });
   await ready;
+  // Los invitados de 24 h se borran junto con sus conversaciones
+  await pool.query(`DELETE FROM comments c USING users u WHERE u.expires_at < now() AND (c.user_id = u.id OR c.to_id = u.id);
+    DELETE FROM users WHERE expires_at < now()`);
   // Borrado permanente: mensajes anónimos vencidos y archivos con más de 24 h
   await pool.query("DELETE FROM comments WHERE expires_at < now(); UPDATE comments SET image = NULL WHERE media_expires_at < now()");
 }

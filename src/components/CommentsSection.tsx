@@ -79,7 +79,7 @@ export default function CommentsSection() {
     const r = await fetch("/api/auth");
     if (!r.ok) return;
     const d = await r.json();
-    setUser(d.user);
+    setUser(d.user?.guest ? null : d.user);
     setPeople(d.people);
     setRequests(d.requests ?? []);
   }, []);
@@ -94,6 +94,7 @@ export default function CommentsSection() {
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "No se pudo enviar.");
       const d = await r.json().catch(() => ({}));
       if (d.message) setNotice(d.message);
+      if (d.next) location.assign(d.next);
       return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Sin conexión.");
@@ -152,7 +153,7 @@ export default function CommentsSection() {
         <a href="#" className="flex items-center gap-2 font-bold">{user ? <Avatar u={user} /> : <img src="/img/creeper.png" alt="" className="h-7 w-7" />}Papupanas</a>
         <div className="flex flex-wrap items-center gap-2">
           <a href="#foro" className={btn}>Foro</a>
-          {user?.admin && <a href="/admin" className={btn}>Panel</a>}
+          {user?.admin && <a href="/admin" className={btn}>Panel de administrador</a>}
           {user && [["friends", "Amigos"], ["requests", `Solicitudes (${requests.length})`], ["chat", "Chat"]].map(([k, label]) => (
             <button key={k} className={btn} aria-expanded={menu === k} onClick={() => setMenu(menu === k ? "" : k)}>{label}</button>
           ))}
@@ -262,7 +263,7 @@ export default function CommentsSection() {
               {recording === k ? "Detener grabación" : `Grabar ${k}`}
             </button>
           ))}
-          <label className={btn + " cursor-pointer"}>Adjuntar foto, GIF o archivo
+          <label className={btn + " cursor-pointer"} title="Adjuntar foto, GIF o archivo" aria-label="Abrir galería"><img src="/img/galeria.png" alt="" className="inline-block h-6 w-6 rounded" />
             <input type="file" hidden accept="image/png,image/jpeg,image/gif,image/webp,audio/*,video/mp4,video/webm" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
           </label>
           {media && <button type="button" className={btn} onClick={() => setMedia(null)}>Quitar adjunto</button>}
