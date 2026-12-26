@@ -71,10 +71,10 @@ export default function BackgroundMusic() {
           type="button"
           onClick={toggle}
           aria-label={playing ? "Silenciar música" : "Activar música"}
-          className="fixed bottom-4 right-4 z-50 w-12 h-12 text-2xl bg-[#2d2d2d] border-4 border-[#4a3728] hover:border-[#4CAF50] cursor-pointer"
+          className="fixed bottom-4 right-4 z-50 px-4 h-11 rounded-md text-xs bg-[#2d2d2d] border border-[#2f3a33] hover:border-[#6fbf73] cursor-pointer"
           style={{ boxShadow: "inset 2px 2px 0 #3d3d3d, 3px 3px 0 #0a0a0a" }}
         >
-          {playing ? "🔊" : "🔇"}
+          {playing ? "Pausa" : "Música"}
         </button>
       )}
     </>

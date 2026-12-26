@@ -10,16 +10,8 @@ interface TimeLeft {
 }
 
 function calculateTimeLeft(): TimeLeft {
-  const now = new Date();
-  let targetYear = now.getFullYear();
-  let targetDate = new Date(targetYear, 11, 13, 0, 0, 0); // Dec 13
-
-  // Si ya pasó el 13 de dic de este año, contar para el próximo año
-  if (now > targetDate) {
-    targetDate = new Date(targetYear + 1, 11, 13, 0, 0, 0);
-  }
-
-  const difference = targetDate.getTime() - now.getTime();
+  // 27 de diciembre de 2026, 00:00 (hora de Ecuador). Al llegar se queda en 0.
+  const difference = new Date("2026-12-27T00:00:00-05:00").getTime() - Date.now();
 
   if (difference <= 0) {
     return { days: 0, hours: 0, minutes: 0, seconds: 0 };
@@ -58,8 +50,8 @@ export default function Countdown() {
       <div className="flex gap-4 justify-center flex-wrap">
         {["DÍAS", "HORAS", "MIN", "SEG"].map((label) => (
           <div key={label} className="flex flex-col items-center">
-            <div className="w-24 h-24 bg-[#4a3728] border-4 border-[#2d1f14] flex items-center justify-center shadow-[inset_2px_2px_0_#6b5340,inset_-2px_-2px_0_#2d1f14]">
-              <span className="text-4xl font-bold text-[#4CAF50]">--</span>
+            <div className="w-24 h-24 bg-[#2f3a33] border border-[#2d1f14] flex items-center justify-center shadow-[inset_2px_2px_0_#6b5340,inset_-2px_-2px_0_#2d1f14]">
+              <span className="text-4xl font-bold text-[#6fbf73]">--</span>
             </div>
             <span className="text-xs mt-2 text-[#BDBDBD] tracking-widest">
               {label}
@@ -81,8 +73,8 @@ export default function Countdown() {
     <div className="flex gap-4 justify-center flex-wrap">
       {units.map(({ value, label }) => (
         <div key={label} className="flex flex-col items-center">
-          <div className="w-24 h-24 bg-[#4a3728] border-4 border-[#2d1f14] flex items-center justify-center shadow-[inset_2px_2px_0_#6b5340,inset_-2px_-2px_0_#2d1f14]">
-            <span className="text-4xl font-bold text-[#4CAF50] tabular-nums">
+          <div className="w-24 h-24 bg-[#2f3a33] border border-[#2d1f14] flex items-center justify-center shadow-[inset_2px_2px_0_#6b5340,inset_-2px_-2px_0_#2d1f14]">
+            <span className="text-4xl font-bold text-[#6fbf73] tabular-nums">
               {String(value).padStart(2, "0")}
             </span>
           </div>

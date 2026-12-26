@@ -1,0 +1,44 @@
+import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "crypto";
+import { cookies } from "next/headers";
+import { pool } from "@/db";
+
+const sign = (v: string) => {
+  const key = process.env.SESSION_SECRET || process.env.DATABASE_URL;
+  if (!key) throw new Error("Falta SESSION_SECRET");
+  return createHmac("sha256", key).update(v).digest("hex");
+};
+const opts = { httpOnly: true, sameSite: "lax" as const, secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 30 };
+
+export async function setCookie(name: "uid" | "anon", id: string) {
+  (await cookies()).set(name, `${id}.${sign(name + id)}`, opts);
+}
+export async function getCookie(name: "uid" | "anon") {
+  const [id, mac] = ((await cookies()).get(name)?.value ?? "").split(".");
+  return id && mac === sign(name + id) ? id : null;
+}
+export function hash(pass: string, salt = randomBytes(16).toString("hex")) {
+  return `${salt}:${scryptSync(pass, salt, 32).toString("hex")}`;
+}
+export const verify = (pass: string, saved: string) =>
+  timingSafeEqual(Buffer.from(hash(pass, saved.split(":")[0])), Buffer.from(saved));
+
+const hits = new Map<string, number[]>();
+export function limited(key: string, max = 8) {
+  const now = Date.now();
+  const list = (hits.get(key) ?? []).filter((t) => now - t < 60000);
+  list.push(now);
+  hits.set(key, list);
+  return list.length > max;
+}
+
+let ready: Promise<unknown> | null = null;
+export async function prepare() {
+  ready ??= pool.query(`
+    CREATE TABLE IF NOT EXISTS users (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text NOT NULL, email text UNIQUE NOT NULL, password text NOT NULL);
+    ALTER TABLE comments ADD COLUMN IF NOT EXISTS image text, ADD COLUMN IF NOT EXISTS user_id uuid, ADD COLUMN IF NOT EXISTS to_id uuid,
+      ADD COLUMN IF NOT EXISTS anon_id text, ADD COLUMN IF NOT EXISTS expires_at timestamptz, ADD COLUMN IF NOT EXISTS media_expires_at timestamptz;
+  `).catch((e) => { ready = null; throw e; });
+  await ready;
+  // Borrado permanente: mensajes anónimos vencidos y archivos con más de 24 h
+  await pool.query("DELETE FROM comments WHERE expires_at < now(); UPDATE comments SET image = NULL WHERE media_expires_at < now()");
+}

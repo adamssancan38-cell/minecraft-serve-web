@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   title: "Server de Minecraft para los Papupanas",
   icons: { icon: "/img/creeper.png" },
   description:
-    "Servidor privado de Minecraft para los jugadores de Minecraft y los Papupanas. Actualizaciones y evento el 13 de Diciembre.",
+    "Servidor privado de Minecraft para los jugadores de Minecraft y los Papupanas. Actualizaciones y evento el 27 de Diciembre.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
@@ -14,7 +14,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="es">
       <head>
         <link
-          href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap"
           rel="stylesheet"
         />
       </head>

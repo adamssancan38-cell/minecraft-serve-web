@@ -1,38 +1,36 @@
 import Countdown from "@/components/Countdown";
 import CommentsSection from "@/components/CommentsSection";
 import BackgroundMusic from "@/components/BackgroundMusic";
-import FloatingMobs from "@/components/FloatingMobs";
-import HalloweenWebs from "@/components/HalloweenWebs";
 
 const TEAM = [
   {
     name: "Adams",
     photo: "adams",
-    role: "⚙️ Developer & Admin",
+    role: "Developer & Admin",
     bio: "Developer y admin. Programa a las 3 a.m., rompe el sitio a las 3:05 y lo arregla a las 3:06 diciendo que era “a propósito”. Si algo funciona, fue él; si algo falla, fue el caché.",
   },
   {
     name: "Jimmy Álava",
     photo: "jimmy",
-    role: "🎬 Editor de audio y video",
+    role: "Editor de audio y video",
     bio: "Editor de audio y video. Le pone música épica hasta a cuando te caes al vacío. Si lo dejas, convierte a un creeper en película de Hollywood.",
   },
   {
     name: "Carlos Alberto “Culo Abierto”",
     photo: "carlos",
-    role: "⚔️ Cofundador",
+    role: "Cofundador",
     bio: "Jugador promedio: todo chill, todo bacán. Duerme en la cancha con el inventario lleno y, si lo invitas a pelear, responde “ahorita, déjame descansar”. Cobra en manzanas doradas.",
   },
   {
     name: "Donovan Suárez",
     photo: "donovan",
-    role: "🤡 Cofundador",
+    role: "Cofundador",
     bio: "Su foto es un payaso y aun así es de los más serios del server. Llegó para animar el chat y se queda porque ni los creepers se atreven a explotarlo.",
   },
   {
     name: "“Michael Jackson”",
     photo: "michael",
-    role: "🕺 Cofundador",
+    role: "Cofundador",
     bio: "Siempre te mira como si supiera quién se robó los diamantes. Aparece de la nada: no se sabe si es moonwalk o lag.",
   },
 ];
@@ -41,12 +39,10 @@ export default function Home() {
   return (
     <div className="min-h-screen text-white relative overflow-hidden">
       <BackgroundMusic />
-      <FloatingMobs />
-      <HalloweenWebs />
 
       <div className="relative z-10">
         {/* ========== HEADER / HERO ========== */}
-        <header className="relative overflow-hidden border-b-4 border-[#2d1f14] bg-[#1a1a1a] min-h-[85vh] flex items-center">
+        <header className="relative overflow-hidden border-b border-[#2f3a33] bg-[#1a1a1a] min-h-[85vh] flex items-center">
           {/* Video de fondo en bucle (solo en la parte de los títulos) */}
           <video
             autoPlay
@@ -70,23 +66,20 @@ export default function Home() {
                 alt="Creeper"
                 width={96}
                 height={96}
-                className="w-20 h-20 sm:w-24 sm:h-24 pixel-bg border-4 border-black"
-                style={{ boxShadow: "4px 4px 0 rgba(0,0,0,0.6)" }}
+                className="w-20 h-20 sm:w-24 sm:h-24 pixel-bg border border-black"
               />
             </div>
             <h1
-              className="font-pixel text-xl sm:text-3xl md:text-4xl text-[#4CAF50] tracking-wider leading-relaxed mb-4"
-              style={{ textShadow: "4px 4px 0 #000" }}
+              className="text-xl sm:text-3xl md:text-4xl text-[#6fbf73] tracking-tight leading-relaxed mb-4"
             >
-              SERVER DE MINECRAFT PARA LOS PAPUPANAS
+              Server de Minecraft para los Papupanas
             </h1>
             <h2
-              className="font-pixel text-xs sm:text-base text-[#FFC107] tracking-wide mb-3"
-              style={{ textShadow: "3px 3px 0 #000" }}
+              className="text-xs sm:text-base text-[#d9b25f] tracking-wide mb-3"
             >
-              SERVER PRIVADO
+              Servidor privado
             </h2>
-            <p className="text-sm text-[#E0E0E0] font-mono tracking-wider" style={{ textShadow: "2px 2px 0 #000" }}>
+            <p className="text-sm text-[#E0E0E0] tracking-tight">
               Para los jugadores de Minecraft &amp; los Papupanas
             </p>
 
@@ -94,10 +87,9 @@ export default function Home() {
               {Array.from({ length: 9 }).map((_, i) => (
                 <div
                   key={i}
-                  className={`w-6 h-6 border border-[#2d1f14] ${
-                    i === 4 ? "bg-[#4CAF50]" : i % 2 === 0 ? "bg-[#8B6914]" : "bg-[#757575]"
+                  className={`w-6 h-6 border border-[#2f3a33] ${
+                    i === 4 ? "bg-[#6fbf73]" : i % 2 === 0 ? "bg-[#8B6914]" : "bg-[#757575]"
                   }`}
-                  style={{ boxShadow: "inset 1px 1px 0 rgba(255,255,255,0.1), inset -1px -1px 0 rgba(0,0,0,0.3)" }}
                 />
               ))}
             </div>
@@ -107,31 +99,30 @@ export default function Home() {
         {/* ========== COUNTDOWN ========== */}
         <section className="py-12 px-4">
           <div className="max-w-4xl mx-auto text-center">
-            <h2 className="inline-block bg-black/70 px-4 py-2 text-xl sm:text-2xl font-bold text-[#FFC107] font-mono tracking-wider mb-4">
-              🕐 CUENTA REGRESIVA
+            <h2 className="inline-block px-4 py-2 text-xl sm:text-2xl font-bold text-[#d9b25f] tracking-tight mb-4">
+              Cuenta regresiva
             </h2>
-            <p className="inline-block bg-black/70 px-3 py-1 text-[#E0E0E0] font-mono mb-8 text-sm">
-              Faltan para el <span className="text-[#4CAF50] font-bold">13 de Diciembre</span>
+            <p className="inline-block px-3 py-1 text-[#E0E0E0] mb-8 text-sm">
+              Faltan para el <span className="text-[#6fbf73] font-bold">27 de Diciembre</span>
             </p>
             <Countdown />
 
             {/* ===== VERSIÓN DE PRUEBA (temporal) ===== */}
             <div
-              className="mt-10 mx-auto max-w-xl p-5 bg-black/70 border-4 border-[#FFC107] text-center"
-              style={{ boxShadow: "4px 4px 0 #0a0a0a" }}
+              className="mt-10 mx-auto max-w-xl p-5 border border-[#d9b25f] text-center"
             >
-              <p className="text-[#FFC107] font-mono font-bold text-sm tracking-wider mb-3">
-                🧪 VERSIÓN DE PRUEBA
+              <p className="text-[#d9b25f] font-bold text-sm tracking-tight mb-3">
+                VERSIÓN DE PRUEBA
               </p>
-              <p className="text-[#E0E0E0] font-mono text-sm mb-3">
-                Versión: <span className="text-[#4CAF50] font-bold">1.21.1 NeoForge</span>
+              <p className="text-[#E0E0E0] text-sm mb-3">
+                Versión: <span className="text-[#6fbf73] font-bold">1.21.1 NeoForge</span>
               </p>
-              <p className="text-[#BDBDBD] font-mono text-xs sm:text-sm leading-relaxed mb-4">
+              <p className="text-[#BDBDBD] text-xs sm:text-sm leading-relaxed mb-4">
                 Esto es solo una versión de prueba. Todavía no es la fase final.
                 Es únicamente para los usuarios que deseen ingresar con la
                 siguiente dirección IP:
               </p>
-              <p className="inline-block bg-[#1a1a1a] border-2 border-[#4a3728] px-3 py-2 text-[#4CAF50] font-mono font-bold text-sm sm:text-base break-all select-all mb-4">
+              <p className="inline-block bg-[#1a1a1a] border-2 border-[#2f3a33] px-3 py-2 text-[#6fbf73] font-bold text-sm sm:text-base break-all select-all mb-4">
                 tissues-priority.tun.ply.gg
               </p>
               <div>
@@ -139,9 +130,9 @@ export default function Home() {
                   href="https://drive.google.com/drive/folders/1P6OR-Y_fRU69Ov1TB2Up1fT-3crvScEZ?usp=drive_link"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="font-mono text-sm text-[#FFC107] underline hover:text-[#4CAF50]"
+                  className="text-sm text-[#d9b25f] underline hover:text-[#6fbf73]"
                 >
-                  📁 Ver los mods del servidor (Google Drive)
+                  Ver los mods del servidor (Google Drive)
                 </a>
               </div>
             </div>
@@ -149,26 +140,21 @@ export default function Home() {
         </section>
 
         {/* ========== INFORMACIÓN ========== */}
-        <section className="py-12 px-4 border-y-4 border-[#2d1f14] bg-black/30">
+        <section className="py-12 px-4 border-y border-[#2f3a33] bg-black/30">
           <div className="max-w-4xl mx-auto">
-            <div className="text-center mb-8"><h2 className="inline-block bg-black/70 px-4 py-2 text-xl sm:text-2xl font-bold text-[#4CAF50] font-mono tracking-wider">
-              📋 ¿QUÉ VA A PASAR?
+            <div className="text-center mb-8"><h2 className="inline-block px-4 py-2 text-xl sm:text-2xl font-bold text-[#6fbf73] tracking-tight">
+              Qué va a pasar
             </h2></div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {/* Tarjeta 1 */}
               <div
-                className="p-6 bg-[#2d2d2d] border-4 border-[#4a3728]"
-                style={{
-                  boxShadow:
-                    "inset 2px 2px 0 #3d3d3d, inset -2px -2px 0 #1d1d1d, 4px 4px 0 #0a0a0a",
-                }}
+                className="rounded-lg p-6 bg-[#171d19] border border-[#2f3a33]"
               >
-                <div className="text-3xl mb-3">🔄</div>
-                <h3 className="text-lg font-bold text-[#4CAF50] font-mono mb-2">
+                <h3 className="text-lg font-bold text-[#6fbf73] mb-2">
                   Actualizaciones del Servidor
                 </h3>
-                <p className="text-[#BDBDBD] font-mono text-sm leading-relaxed">
+                <p className="text-[#BDBDBD] text-sm leading-relaxed">
                   Próximamente se implementarán actualizaciones importantes en el
                   servidor. Nuevos plugins, mejoras de rendimiento y
                   configuraciones optimizadas para una mejor experiencia de
@@ -178,17 +164,12 @@ export default function Home() {
 
               {/* Tarjeta 2 */}
               <div
-                className="p-6 bg-[#2d2d2d] border-4 border-[#4a3728]"
-                style={{
-                  boxShadow:
-                    "inset 2px 2px 0 #3d3d3d, inset -2px -2px 0 #1d1d1d, 4px 4px 0 #0a0a0a",
-                }}
+                className="rounded-lg p-6 bg-[#171d19] border border-[#2f3a33]"
               >
-                <div className="text-3xl mb-3">💬</div>
-                <h3 className="text-lg font-bold text-[#4CAF50] font-mono mb-2">
+                <h3 className="text-lg font-bold text-[#6fbf73] mb-2">
                   Opiniones y Feedback
                 </h3>
-                <p className="text-[#BDBDBD] font-mono text-sm leading-relaxed">
+                <p className="text-[#BDBDBD] text-sm leading-relaxed">
                   Se abrirá un espacio para que los jugadores compartan sus
                   opiniones sobre el servidor. Tu voz importa y ayudará a
                   mejorar la experiencia para todos.
@@ -197,17 +178,12 @@ export default function Home() {
 
               {/* Tarjeta 3 */}
               <div
-                className="p-6 bg-[#2d2d2d] border-4 border-[#4a3728]"
-                style={{
-                  boxShadow:
-                    "inset 2px 2px 0 #3d3d3d, inset -2px -2px 0 #1d1d1d, 4px 4px 0 #0a0a0a",
-                }}
+                className="rounded-lg p-6 bg-[#171d19] border border-[#2f3a33]"
               >
-                <div className="text-3xl mb-3">🎮</div>
-                <h3 className="text-lg font-bold text-[#4CAF50] font-mono mb-2">
+                <h3 className="text-lg font-bold text-[#6fbf73] mb-2">
                   Retomando el Servidor
                 </h3>
-                <p className="text-[#BDBDBD] font-mono text-sm leading-relaxed">
+                <p className="text-[#BDBDBD] text-sm leading-relaxed">
                   El servidor será retomado con nuevas energías. Se planean
                   eventos especiales, nuevas modalidades de juego y una
                   comunidad más activa que nunca.
@@ -216,17 +192,12 @@ export default function Home() {
 
               {/* Tarjeta 4 */}
               <div
-                className="p-6 bg-[#2d2d2d] border-4 border-[#4a3728]"
-                style={{
-                  boxShadow:
-                    "inset 2px 2px 0 #3d3d3d, inset -2px -2px 0 #1d1d1d, 4px 4px 0 #0a0a0a",
-                }}
+                className="rounded-lg p-6 bg-[#171d19] border border-[#2f3a33]"
               >
-                <div className="text-3xl mb-3">🏗️</div>
-                <h3 className="text-lg font-bold text-[#4CAF50] font-mono mb-2">
+                <h3 className="text-lg font-bold text-[#6fbf73] mb-2">
                   Nuevas Construcciones
                 </h3>
-                <p className="text-[#BDBDBD] font-mono text-sm leading-relaxed">
+                <p className="text-[#BDBDBD] text-sm leading-relaxed">
                   Se prepararán nuevas zonas de construcción, worlds
                   personalizados y proyectos colaborativos para que todos los
                   Papupanas puedan disfrutar.
@@ -236,13 +207,10 @@ export default function Home() {
 
             {/* Mensaje destacado */}
             <div
-              className="mt-8 p-4 bg-[#2E7D32]/20 border-2 border-[#4CAF50] text-center"
-              style={{
-                boxShadow: "inset 0 0 20px rgba(76,175,80,0.1)",
-              }}
+              className="mt-8 p-4 bg-[#2E7D32]/20 border-2 border-[#6fbf73] text-center"
             >
-              <p className="text-[#4CAF50] font-mono text-sm tracking-wide">
-                📅 <strong>13 de Diciembre</strong> — ¡La fecha del
+              <p className="text-[#6fbf73] text-sm tracking-wide">
+                <strong>27 de Diciembre</strong> — ¡La fecha del
                 renacimiento del servidor! ¡Prepárate!
               </p>
             </div>
@@ -252,20 +220,16 @@ export default function Home() {
         {/* ========== FORO / COMENTARIOS ========== */}
         <section className="py-12 px-4">
           <div className="max-w-4xl mx-auto">
-            <div className="text-center mb-3"><h2 className="inline-block bg-black/70 px-4 py-2 text-xl sm:text-2xl font-bold text-[#4CAF50] font-mono tracking-wider">
-              💬 FORO DE COMENTARIOS
+            <div className="text-center mb-3"><h2 className="inline-block px-4 py-2 text-xl sm:text-2xl font-bold text-[#6fbf73] tracking-tight">
+              Foro de la comunidad
             </h2></div>
-            <p className="text-center mb-8"><span className="inline-block bg-black/70 px-3 py-1 text-[#E0E0E0] font-mono text-sm">
-              Deja tu mensaje — será enviado directamente al correo del
+            <p className="text-center mb-8"><span className="inline-block px-3 py-1 text-[#E0E0E0] text-sm">
+              Escribe en el foro. Los mensajes públicos también llegan al
               administrador
             </span></p>
 
             <div
-              className="p-6 bg-[#2d2d2d] border-4 border-[#4a3728]"
-              style={{
-                boxShadow:
-                  "inset 2px 2px 0 #3d3d3d, inset -2px -2px 0 #1d1d1d",
-              }}
+              className="rounded-lg p-6 bg-[#171d19] border border-[#2f3a33]"
             >
               <CommentsSection />
             </div>
@@ -276,12 +240,12 @@ export default function Home() {
         <section className="py-12 px-4">
           <div className="max-w-5xl mx-auto">
             <div className="text-center mb-3">
-              <h2 className="inline-block bg-black/70 px-4 py-2 text-xl sm:text-2xl font-bold text-[#FFC107] font-mono tracking-wider">
-                👑 LOS CREADORES
+              <h2 className="inline-block px-4 py-2 text-xl sm:text-2xl font-bold text-[#d9b25f] tracking-tight">
+                Los creadores
               </h2>
             </div>
             <p className="text-center mb-10">
-              <span className="inline-block bg-black/70 px-3 py-1 text-[#E0E0E0] font-mono text-sm">
+              <span className="inline-block px-3 py-1 text-[#E0E0E0] text-sm">
                 Los cofundadores del server (sí, los responsables de todo)
               </span>
             </p>
@@ -290,8 +254,7 @@ export default function Home() {
               {TEAM.map((m) => (
                 <article
                   key={m.name}
-                  className="w-full max-w-[260px] bg-[#2d2d2d] border-4 border-[#4a3728]"
-                  style={{ boxShadow: "inset 2px 2px 0 #3d3d3d, 5px 5px 0 rgba(0,0,0,0.55)" }}
+                  className="w-full max-w-[260px] bg-[#171d19] border border-[#2f3a33]"
                 >
                   <img
                     src={`/img/team/${m.photo}.jpg`}
@@ -299,14 +262,14 @@ export default function Home() {
                     width={260}
                     height={325}
                     loading="lazy"
-                    className="w-full aspect-[4/5] object-cover border-b-4 border-[#4a3728]"
+                    className="w-full aspect-[4/5] object-cover border-b border-[#2f3a33]"
                   />
                   <div className="p-4 text-center">
-                    <h3 className="font-pixel text-[11px] leading-relaxed text-[#4CAF50] mb-2">{m.name}</h3>
-                    <span className="inline-block bg-[#FFC107] text-black font-mono text-xs font-bold px-2 py-1 mb-3">
+                    <h3 className="text-[11px] leading-relaxed text-[#6fbf73] mb-2">{m.name}</h3>
+                    <span className="inline-block bg-[#d9b25f] text-black text-xs font-bold px-2 py-1 mb-3">
                       {m.role}
                     </span>
-                    <p className="text-[#E0E0E0] font-mono text-xs leading-relaxed">{m.bio}</p>
+                    <p className="text-[#E0E0E0] text-xs leading-relaxed">{m.bio}</p>
                   </div>
                 </article>
               ))}
@@ -315,7 +278,7 @@ export default function Home() {
         </section>
 
         {/* ========== FOOTER ========== */}
-        <footer className="py-8 px-4 border-t-4 border-[#2d1f14] bg-[#2d2d2d]">
+        <footer className="py-8 px-4 border-t border-[#2f3a33] bg-[#171d19]">
           <div className="max-w-4xl mx-auto text-center">
             <div className="flex justify-center gap-3 mb-4">
               {["creeper", "enderman", "skeleton"].map((m) => (
@@ -326,24 +289,20 @@ export default function Home() {
               {Array.from({ length: 13 }).map((_, i) => (
                 <div
                   key={i}
-                  className={`w-4 h-4 border border-[#2d1f14] ${
+                  className={`w-4 h-4 border border-[#2f3a33] ${
                     i % 3 === 0
-                      ? "bg-[#4CAF50]"
+                      ? "bg-[#6fbf73]"
                       : i % 3 === 1
                         ? "bg-[#8B6914]"
                         : "bg-[#757575]"
                   }`}
-                  style={{
-                    boxShadow:
-                      "inset 1px 1px 0 rgba(255,255,255,0.1), inset -1px -1px 0 rgba(0,0,0,0.3)",
-                  }}
                 />
               ))}
             </div>
-            <p className="text-[#757575] font-mono text-xs tracking-wider">
-              ⛏ Server de Minecraft para los Papupanas © {new Date().getFullYear()}
+            <p className="text-[#757575] text-xs tracking-tight">
+              Server de Minecraft para los Papupanas © {new Date().getFullYear()}
             </p>
-            <p className="text-[#555] font-mono text-xs mt-1">
+            <p className="text-[#555] text-xs mt-1">
               Para los jugadores de Minecraft &amp; los Papupanas
             </p>
           </div>
