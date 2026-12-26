@@ -37,6 +37,9 @@ export async function prepare() {
     CREATE TABLE IF NOT EXISTS users (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text NOT NULL, email text UNIQUE NOT NULL, password text NOT NULL);
     ALTER TABLE comments ADD COLUMN IF NOT EXISTS image text, ADD COLUMN IF NOT EXISTS user_id uuid, ADD COLUMN IF NOT EXISTS to_id uuid,
       ADD COLUMN IF NOT EXISTS anon_id text, ADD COLUMN IF NOT EXISTS expires_at timestamptz, ADD COLUMN IF NOT EXISTS media_expires_at timestamptz;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS color text, ADD COLUMN IF NOT EXISTS links jsonb, ADD COLUMN IF NOT EXISTS photo text, ADD COLUMN IF NOT EXISTS friends uuid[] NOT NULL DEFAULT '{}';
+    CREATE TABLE IF NOT EXISTS invites (email text PRIMARY KEY, name text NOT NULL, photo text, token text NOT NULL, expires_at timestamptz NOT NULL);
+    ALTER TABLE invites ADD COLUMN IF NOT EXISTS day date, ADD COLUMN IF NOT EXISTS resends int NOT NULL DEFAULT 0;
   `).catch((e) => { ready = null; throw e; });
   await ready;
   // Borrado permanente: mensajes anónimos vencidos y archivos con más de 24 h

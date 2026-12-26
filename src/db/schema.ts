@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, timestamp, jsonb, date, integer } from "drizzle-orm/pg-core";
 
 export const comments = pgTable("comments", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -20,4 +20,18 @@ export const users = pgTable("users", {
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
   password: text("password").notNull(),
+  color: text("color"),
+  links: jsonb("links"),
+  photo: text("photo"),
+  friends: uuid("friends").array().notNull().default([]),
+});
+
+export const invites = pgTable("invites", {
+  email: text("email").primaryKey(),
+  name: text("name").notNull(),
+  photo: text("photo"),
+  token: text("token").notNull(),
+  day: date("day"),
+  resends: integer("resends").notNull().default(0),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 });

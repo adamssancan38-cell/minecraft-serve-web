@@ -14,7 +14,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="es">
       <head>
         <link
-          href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&family=Press+Start+2P&display=swap"
           rel="stylesheet"
         />
       </head>

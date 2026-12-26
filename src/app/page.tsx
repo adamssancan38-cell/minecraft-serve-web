@@ -1,3 +1,4 @@
+import FloatingMobs from "@/components/FloatingMobs";
 import Countdown from "@/components/Countdown";
 import CommentsSection from "@/components/CommentsSection";
 import BackgroundMusic from "@/components/BackgroundMusic";
@@ -39,6 +40,7 @@ export default function Home() {
   return (
     <div className="min-h-screen text-white relative overflow-hidden">
       <BackgroundMusic />
+      <FloatingMobs />
 
       <div className="relative z-10">
         {/* ========== HEADER / HERO ========== */}
@@ -99,7 +101,7 @@ export default function Home() {
         {/* ========== COUNTDOWN ========== */}
         <section className="py-12 px-4">
           <div className="max-w-4xl mx-auto text-center">
-            <h2 className="inline-block px-4 py-2 text-xl sm:text-2xl font-bold text-[#d9b25f] tracking-tight mb-4">
+            <h2 className="reveal inline-block px-4 py-2 text-xl sm:text-2xl font-bold text-[#d9b25f] tracking-tight mb-4">
               Cuenta regresiva
             </h2>
             <p className="inline-block px-3 py-1 text-[#E0E0E0] mb-8 text-sm">
@@ -142,14 +144,14 @@ export default function Home() {
         {/* ========== INFORMACIÓN ========== */}
         <section className="py-12 px-4 border-y border-[#2f3a33] bg-black/30">
           <div className="max-w-4xl mx-auto">
-            <div className="text-center mb-8"><h2 className="inline-block px-4 py-2 text-xl sm:text-2xl font-bold text-[#6fbf73] tracking-tight">
+            <div className="text-center mb-8"><h2 className="reveal inline-block px-4 py-2 text-xl sm:text-2xl font-bold text-[#6fbf73] tracking-tight">
               Qué va a pasar
             </h2></div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {/* Tarjeta 1 */}
               <div
-                className="rounded-lg p-6 bg-[#171d19] border border-[#2f3a33]"
+                className="reveal lift rounded-lg p-6 bg-[#171d19] border border-[#2f3a33]"
               >
                 <h3 className="text-lg font-bold text-[#6fbf73] mb-2">
                   Actualizaciones del Servidor
@@ -164,7 +166,7 @@ export default function Home() {
 
               {/* Tarjeta 2 */}
               <div
-                className="rounded-lg p-6 bg-[#171d19] border border-[#2f3a33]"
+                className="reveal lift rounded-lg p-6 bg-[#171d19] border border-[#2f3a33]"
               >
                 <h3 className="text-lg font-bold text-[#6fbf73] mb-2">
                   Opiniones y Feedback
@@ -178,7 +180,7 @@ export default function Home() {
 
               {/* Tarjeta 3 */}
               <div
-                className="rounded-lg p-6 bg-[#171d19] border border-[#2f3a33]"
+                className="reveal lift rounded-lg p-6 bg-[#171d19] border border-[#2f3a33]"
               >
                 <h3 className="text-lg font-bold text-[#6fbf73] mb-2">
                   Retomando el Servidor
@@ -192,7 +194,7 @@ export default function Home() {
 
               {/* Tarjeta 4 */}
               <div
-                className="rounded-lg p-6 bg-[#171d19] border border-[#2f3a33]"
+                className="reveal lift rounded-lg p-6 bg-[#171d19] border border-[#2f3a33]"
               >
                 <h3 className="text-lg font-bold text-[#6fbf73] mb-2">
                   Nuevas Construcciones
@@ -218,9 +220,9 @@ export default function Home() {
         </section>
 
         {/* ========== FORO / COMENTARIOS ========== */}
-        <section className="py-12 px-4">
+        <section id="foro" className="py-12 px-4">
           <div className="max-w-4xl mx-auto">
-            <div className="text-center mb-3"><h2 className="inline-block px-4 py-2 text-xl sm:text-2xl font-bold text-[#6fbf73] tracking-tight">
+            <div className="text-center mb-3"><h2 className="reveal inline-block px-4 py-2 text-xl sm:text-2xl font-bold text-[#6fbf73] tracking-tight">
               Foro de la comunidad
             </h2></div>
             <p className="text-center mb-8"><span className="inline-block px-3 py-1 text-[#E0E0E0] text-sm">
@@ -229,7 +231,7 @@ export default function Home() {
             </span></p>
 
             <div
-              className="rounded-lg p-6 bg-[#171d19] border border-[#2f3a33]"
+              className="reveal lift rounded-lg p-6 bg-[#171d19] border border-[#2f3a33]"
             >
               <CommentsSection />
             </div>
@@ -240,7 +242,7 @@ export default function Home() {
         <section className="py-12 px-4">
           <div className="max-w-5xl mx-auto">
             <div className="text-center mb-3">
-              <h2 className="inline-block px-4 py-2 text-xl sm:text-2xl font-bold text-[#d9b25f] tracking-tight">
+              <h2 className="reveal inline-block px-4 py-2 text-xl sm:text-2xl font-bold text-[#d9b25f] tracking-tight">
                 Los creadores
               </h2>
             </div>
@@ -254,7 +256,7 @@ export default function Home() {
               {TEAM.map((m) => (
                 <article
                   key={m.name}
-                  className="w-full max-w-[260px] bg-[#171d19] border border-[#2f3a33]"
+                  className="reveal lift w-full max-w-[260px] bg-[#171d19] border border-[#2f3a33]"
                 >
                   <img
                     src={`/img/team/${m.photo}.jpg`}
@@ -299,6 +301,7 @@ export default function Home() {
                 />
               ))}
             </div>
+            <p className="mb-3 text-base font-bold text-[#d9b25f]">Este proyecto está culminando para proseguir a fases finales.</p>
             <p className="text-[#757575] text-xs tracking-tight">
               Server de Minecraft para los Papupanas © {new Date().getFullYear()}
             </p>

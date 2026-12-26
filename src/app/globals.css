@@ -30,7 +30,17 @@ body {
   background: #4CAF50;
 }
 
-body { background: #0f1411; }
-h1, h2, h3 { font-weight: 800; }
+body { background: linear-gradient(rgb(10 16 12 / .86), rgb(10 16 12 / .86)), url("/img/dirt.png") 0 0 / 384px; }
+html { scroll-behavior: smooth; scroll-padding-top: 4rem; }
+h1, h2 { font-family: "Press Start 2P", monospace; line-height: 1.6; }
+h3 { font-weight: 800; }
 .pixel-bg { image-rendering: pixelated; }
-.grass-strip { display: none; }
+.mob-float { opacity: .45; animation: float 5s ease-in-out infinite; }
+@media (max-width: 1100px) { .mob-float { display: none; } }
+@keyframes float { 50% { translate: 0 -10px; } }
+@keyframes rise { from { opacity: 0; translate: 0 24px; } }
+.pop { animation: rise .35s ease-out; }
+.lift { transition: transform .25s, border-color .25s; }
+.lift:hover { transform: translateY(-4px); border-color: var(--color-grass); }
+@supports (animation-timeline: view()) { .reveal { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 60%; } }
+@media (prefers-reduced-motion: reduce) { *, .reveal { animation: none !important; transition: none !important; } html { scroll-behavior: auto; } }

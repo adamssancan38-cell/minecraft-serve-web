@@ -13,7 +13,7 @@ export async function GET(req: Request) {
   if (con && !me) return fail("Inicia sesión.", 401);
   const where = con ? "(user_id = $1 AND to_id = $2) OR (user_id = $2 AND to_id = $1)" : "to_id IS NULL";
   const { rows } = await pool.query(
-    `SELECT id, name, message, user_id IS NULL AND expires_at IS NOT NULL AS anon, created_at AS "createdAt", split_part(substr(image, 6, 40), '/', 1) AS kind
+    `SELECT id, user_id AS "userId", name, message, user_id IS NULL AS anon, expires_at IS NOT NULL AS temp, created_at AS "createdAt", split_part(substr(image, 6, 40), '/', 1) AS kind
      FROM comments WHERE ${where} ORDER BY created_at DESC LIMIT 50`, con ? [me, con] : []);
   return Response.json(rows);
 }
