@@ -40,6 +40,7 @@ export default function AppChat() {
   const [join, setJoin] = useState(false);
   const [sent, setSent] = useState(false);
   const [ready, setReady] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [info, setInfo] = useState<{ notice: { body: string; drive: string }; discord: Record<string, string>; songs: Record<string, string> }>({ notice: { body: "", drive: "" }, discord: {}, songs: {} });
   const [share, setShare] = useState(false);
   const [inApk, setInApk] = useState(false);
@@ -84,9 +85,9 @@ export default function AppChat() {
   useEffect(() => { if (recording === "video" && cam.current) cam.current.srcObject = rec.current?.stream ?? null; }, [recording]);
 
   const session = useCallback(async () => {
-    const r = await fetch("/api/auth");
-    if (r.ok) { const d = await r.json(); setUser(d.user); setPeople(d.people ?? []); }
-    setReady(true);
+    const r = await fetch("/api/auth", { cache: "no-store" }).catch(() => null);
+    if (r?.ok) { const d = await r.json(); setUser(d.user); setPeople(d.people ?? []); setReady(true); }
+    else setTimeout(session, 3000);
   }, []);
   const load = useCallback(async () => {
     const r = await fetch("/api/comments" + (con ? `?con=${con}` : ""));
@@ -107,6 +108,22 @@ export default function AppChat() {
       return r.ok;
     } catch { setNote("Sin conexión."); return false; }
   }
+  async function logout() {
+    if (!leaving) return setLeaving(true);
+    if (share) await post("/api/app", { song: "" });
+    const r = await fetch("/api/auth", { method: "DELETE" }).catch(() => null);
+    if (!r?.ok) return setNote("No se pudo cerrar la sesión. Revisa tu conexión.");
+    localStorage.removeItem("spotify");
+    cache.current = {};
+    setShare(false); setList([]); setPeople([]); setUser(null); setChat(FORUM);
+    setMode(""); setJoin(false); setLeaving(false); setText(""); setMedia(null); setNote("");
+    setLogin({ name: "", email: "", password: "", birth: "" });
+  }
+  const salir = (
+    <button type="button" className="text-sm text-red-300 underline" onClick={logout}>
+      {!leaving ? "Cerrar sesión" : user?.guest ? "Perderás tus chats. Toca otra vez" : "Toca otra vez para salir"}
+    </button>
+  );
   async function record(video: boolean) {
     if (rec.current) return rec.current.stop();
     try {
@@ -170,6 +187,7 @@ export default function AppChat() {
     <main className="mx-auto min-h-dvh max-w-2xl lg:max-w-4xl">
       <header className="flex items-center justify-between border-b border-line p-4">
         <h1 className="text-xl">Papupanas</h1>
+        {salir}
         {user?.admin ? <a href="/admin" className="text-sm underline">Panel de administrador</a> : <span className="text-muted text-sm">{user?.name ?? "Anónimo"}</span>}
       </header>
       <nav className="grid grid-cols-2 border-b border-line">
@@ -220,6 +238,7 @@ export default function AppChat() {
           <div className="space-y-1 border-b border-line bg-[#14201a] px-4 py-2 text-sm">
             <p>{info.notice.body || "La hora de apertura del servidor se anunciará aquí."}</p>
             <p className="flex flex-wrap gap-3">
+              {salir}
               {info.notice.drive && <a className="text-grass underline" href={info.notice.drive}>Archivos en Drive</a>}
               <a className="underline" href="/">Qué va a pasar: web oficial</a>
               {user.admin && <a className="underline" href="/admin">Panel de administrador</a>}

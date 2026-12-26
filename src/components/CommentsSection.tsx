@@ -42,6 +42,7 @@ export default function CommentsSection() {
   const [busy, setBusy] = useState(false);
   const [auth, setAuth] = useState({ name: "", email: "", password: "", photo: null as string | null, birth: "" });
   const [panel, setPanel] = useState(false);
+  const [checking, setChecking] = useState(true);
   const [signup, setSignup] = useState(false);
   const [menu, setMenu] = useState("");
   const [requests, setRequests] = useState<User[]>([]);
@@ -76,14 +77,25 @@ export default function CommentsSection() {
     if (r.ok) setList(await r.json());
   }, [con]);
   const session = useCallback(async () => {
-    const r = await fetch("/api/auth");
-    if (!r.ok) return;
-    const d = await r.json();
+    // Si la carga falla se reintenta: un fallo de red no significa que se cerró la sesión
+    let d;
+    for (let i = 0; i < 3 && !d; i++) {
+      const r = await fetch("/api/auth", { cache: "no-store" }).catch(() => null);
+      if (r?.ok) d = await r.json().catch(() => null);
+      else await new Promise((ok) => setTimeout(ok, 2000));
+    }
+    setChecking(false);
+    if (!d) return;
     setUser(d.user?.guest ? null : d.user);
     setPeople(d.people);
     setRequests(d.requests ?? []);
   }, []);
-  useEffect(() => { session(); }, [session]);
+  useEffect(() => {
+    session();
+    const back = () => { if (document.visibilityState === "visible") session(); };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [session]);
   useEffect(() => { load(); const t = setInterval(load, 8000); return () => clearInterval(t); }, [load]);
 
   async function post(url: string, body: object) {
@@ -159,7 +171,7 @@ export default function CommentsSection() {
           ))}
           {user ? (
             <button className="flex items-center gap-2" onClick={() => setEditing({ ...user })}><Avatar u={user} /><span className="hidden sm:inline">{user.name}</span><span className="text-sm underline">Editar perfil</span></button>
-          ) : <button className={btn} onClick={() => setPanel(true)}>Iniciar sesión</button>}
+          ) : <button className={btn} disabled={checking} onClick={() => setPanel(true)}>{checking ? "Cargando…" : "Iniciar sesión"}</button>}
         </div>
         {user && menu && (
           <div className="pop absolute right-2 top-full max-h-80 w-72 space-y-2 overflow-y-auto rounded-md border border-line bg-ink p-3">
