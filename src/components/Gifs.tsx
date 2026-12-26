@@ -19,7 +19,7 @@ export function Gif({ id, small, onPick }: { id: string; small?: boolean; onPick
   if (!g) return <span className="text-muted text-sm">Cargando GIF…</span>;
   return (
     <button type="button" className="relative block" onClick={() => (onPick ? onPick() : g.audio && new Audio(g.audio).play())}>
-      <img src={g.image} alt="GIF" className={small ? "h-20 w-20 rounded-lg object-cover" : "h-40 w-40 rounded-lg"} />
+      <img src={g.image} alt="Imagen dañada: crea el GIF otra vez" className={small ? "h-20 w-20 rounded-lg object-cover" : "h-40 w-40 rounded-lg"} />
       {g.audio && <span className="absolute bottom-1 right-1 rounded-full bg-black/70 px-1 text-xs">🔊</span>}
     </button>
   );
@@ -76,38 +76,55 @@ const wait = <T,>(p: Promise<T>, ms = 8000) => Promise.race([p, new Promise<neve
 function open(src: string) {
   const v = document.createElement("video");
   v.playsInline = true; v.preload = "auto"; v.src = src;
-  v.style.cssText = "position:fixed;width:2px;height:2px;opacity:0;pointer-events:none";
+  v.style.cssText = "position:fixed;right:8px;bottom:72px;width:96px;height:96px;object-fit:cover;border-radius:8px;z-index:60;pointer-events:none";
   document.body.appendChild(v);
   const ready = new Promise<void>((ok, no) => { v.onloadeddata = () => ok(); v.onerror = () => no(new Error("Este formato de video no es compatible.")); });
   v.load();
   return { v, ready };
 }
 const seek = (v: HTMLVideoElement, t: number) => wait(new Promise((ok) => { v.onseeked = ok; v.currentTime = t; }));
+// Espera a que el cuadro esté pintado antes de copiarlo
+const painted = (v: HTMLVideoElement) => new Promise<void>((ok) => {
+  const done = () => ok();
+  if ("requestVideoFrameCallback" in v) v.requestVideoFrameCallback(done);
+  setTimeout(done, 60);
+});
+
+// Un cuadro totalmente negro indica que no se copió la imagen
+function blank(c: HTMLCanvasElement) {
+  const d = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
+  for (let i = 0; i < d.length; i += 404) if (d[i] > 12 || d[i + 1] > 12 || d[i + 2] > 12) return false;
+  return true;
+}
 
 async function makeImage(src: string, start: number, secs: number, progress: (n: number) => void) {
   const { v, ready } = open(src);
   try {
     v.muted = true;
-    await wait(ready);
+    // Reproducir un instante hace que Android empiece a leer la imagen
+    const unlock = v.play().then(() => v.pause()).catch(() => {});
+    await wait(Promise.all([ready, unlock]));
     const side = Math.min(v.videoWidth, v.videoHeight);
     const fps = 8, total = Math.max(1, Math.floor(secs * fps));
     // El video se recorre una sola vez; luego solo se baja la calidad si pesa mucho
     const shots: HTMLCanvasElement[] = [];
     for (let i = 0; i < total; i++) {
       await seek(v, start + i / fps + 0.001);
+      await painted(v);
       const shot = document.createElement("canvas");
       shot.width = shot.height = 320;
-      shot.getContext("2d")!.drawImage(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side, side, 0, 0, 320, 320);
+      shot.getContext("2d", { alpha: false })!.drawImage(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side, side, 0, 0, 320, 320);
       shots.push(shot);
       progress(Math.round((i / total) * 70));
     }
+    if (shots.every(blank)) throw new Error("El teléfono no pudo capturar la imagen del video. Prueba con otro MP4.");
     const c = document.createElement("canvas");
     c.width = c.height = 512;
     for (const [step, q] of [[1, 0.5], [1, 0.2], [2, 0.2], [2, 0.05], [4, 0.05]]) {
       const frames: Uint8Array[] = [];
       let size = 0;
       for (let i = 0; i < shots.length && size <= 500 * 1024; i += step) {
-        c.getContext("2d")!.drawImage(shots[i], 0, 0, 512, 512);
+        c.getContext("2d", { alpha: false })!.drawImage(shots[i], 0, 0, 512, 512);
         const b = await new Promise<Blob | null>((ok) => c.toBlob(ok, "image/webp", q));
         if (b?.type !== "image/webp") throw new Error("Este teléfono no puede crear WebP.");
         frames.push(new Uint8Array(await b.arrayBuffer()));

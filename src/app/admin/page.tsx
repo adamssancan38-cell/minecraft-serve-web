@@ -1,7 +1,8 @@
 "use client";
+import { Gif } from "@/components/Gifs";
 import { useCallback, useEffect, useState } from "react";
 type M = { id: string; name: string; message: string; ip: string | null; userId: string | null; createdAt: string; file: boolean; admin: boolean; bot: boolean };
-type Data = { appPaused: boolean; messages: M[]; users: { id: string; name: string; email: string }[]; bans: { value: string; label: string }[]; chats: { from: string; to: string; total: number }[]; mail: boolean };
+type Data = { gifs: { id: string; name: string; sound: boolean; createdAt: string }[]; appPaused: boolean; messages: M[]; users: { id: string; name: string; email: string }[]; bans: { value: string; label: string }[]; chats: { from: string; to: string; total: number }[]; mail: boolean };
 const btn = "rounded-md border border-line px-3 py-1 text-sm hover:border-grass";
 
 export default function Admin() {
@@ -9,6 +10,7 @@ export default function Admin() {
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("Todos");
   const [confirming, setConfirming] = useState(false);
+  const [wiping, setWiping] = useState(false);
   const load = useCallback(async () => {
     const r = await fetch("/api/admin");
     const d = await r.json().catch(() => ({ error: "El servidor no respondió." }));
@@ -55,6 +57,21 @@ export default function Admin() {
           ))}
           {!shown.length && <li className="text-muted">No hay mensajes en esta vista.</li>}
         </ul>
+        <h2>GIF de los usuarios ({data.gifs.length})</h2>
+        {data.gifs.length > 0 && (wiping
+          ? <div className="flex gap-2"><button className={btn + " text-red-300"} onClick={() => { act({ clearGifs: true }); setWiping(false); }}>Sí, borrar todos los GIF</button><button className={btn} onClick={() => setWiping(false)}>Cancelar</button></div>
+          : <button className={btn + " text-red-300"} onClick={() => setWiping(true)}>Borrar todos los GIF</button>)}
+        <ul className="flex flex-wrap gap-3">
+          {data.gifs.map((g) => (
+            <li key={g.id} className="w-44 space-y-1 rounded-md border border-line p-2 text-sm">
+              <Gif id={g.id} />
+              <p><strong>{g.name}</strong>{g.sound && " · con audio"}</p>
+              <p className="text-muted text-xs">{new Date(g.createdAt).toLocaleString("es-EC")}</p>
+              <button className={btn} onClick={() => act({ removeGif: g.id })}>Borrar</button>
+            </li>
+          ))}
+        </ul>
+        {!data.gifs.length && <p className="text-muted">No hay GIF guardados.</p>}
         <h2>Usuarios registrados</h2>
         {data.users.map((u) => {
           const blocked = data.bans.some((b) => b.value === u.id);

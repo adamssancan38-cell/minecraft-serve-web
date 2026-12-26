@@ -9,7 +9,7 @@ export async function GET(req: Request) {
   const id = new URL(req.url).searchParams.get("id");
   if (id) {
     const g = /^[0-9a-f-]{36}$/i.test(id) ? (await pool.query(`SELECT image, audio FROM gifs WHERE id = $1 AND ${LIVE}`, [id])).rows[0] : null;
-    return g ? Response.json(g, { headers: { "Cache-Control": "private, max-age=3600" } }) : fail("GIF no disponible", 404);
+    return g ? Response.json(g, { headers: { "Cache-Control": "no-store" } }) : fail("GIF no disponible", 404);
   }
   const me = await getCookie("uid");
   if (!me) return Response.json([]);
