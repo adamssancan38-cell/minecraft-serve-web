@@ -137,16 +137,20 @@ async function makeImage(v: HTMLVideoElement, start: number, secs: number, progr
 
 async function makeAudio(v: HTMLVideoElement, ctx: AudioContext, start: number, secs: number) {
   const out = ctx.createMediaStreamDestination();
+  out.channelCount = 1;
+  out.channelCountMode = "explicit";
   ctx.createMediaElementSource(v).connect(out);
   await seek(v, start);
-  const type = MediaRecorder.isTypeSupported("audio/mp4") ? "audio/mp4" : "audio/webm";
-  const rec = new MediaRecorder(out.stream, { mimeType: type, audioBitsPerSecond: 48000 });
+  // Con Opus, la APK vuelve a empaquetar el sonido en un archivo Ogg limpio para WhatsApp
+  const opus = MediaRecorder.isTypeSupported("audio/webm;codecs=opus");
+  const type = opus ? "audio/webm" : "audio/mp4";
+  const rec = new MediaRecorder(out.stream, { mimeType: opus ? "audio/webm;codecs=opus" : type, audioBitsPerSecond: 48000 });
   const parts: Blob[] = [];
   rec.ondataavailable = (e) => parts.push(e.data);
   const done = new Promise((ok) => (rec.onstop = ok));
   await wait(v.play());
   rec.start();
-  await new Promise((ok) => setTimeout(ok, secs * 1000));
+  await new Promise((ok) => setTimeout(ok, Math.min(secs, 9.7) * 1000)); // WhatsApp rechaza sonidos de más de 10 s
   rec.stop(); v.pause(); await done;
   return read(new Blob(parts, { type }));
 }
