@@ -2,8 +2,8 @@
 import { Gif, GifPicker, GifStudio } from "@/components/Gifs";
 // Vista de chat minimalista que usa la app Android; comparte servidor y cuentas con la web
 import { useCallback, useEffect, useRef, useState } from "react";
-type Msg = { id: string; name: string; message: string; kind: string; createdAt: string; mine: boolean; admin: boolean };
-type User = { id: string; name: string; admin?: boolean; guest?: boolean; photo?: string | null; color?: string | null; links?: Record<string, string> | null };
+type Msg = { id: string; name: string; message: string; kind: string; createdAt: string; userId?: string | null; mine: boolean; admin: boolean };
+type User = { id: string; name: string; admin?: boolean; guest?: boolean; photo?: string | null; color?: string | null; links?: Record<string, string> | null; friends?: string[]; added?: boolean };
 const SITES = ["Discord", "Facebook", "Instagram", "X"];
 
 const Face = ({ u, big }: { u: User; big?: boolean }) => {
@@ -48,6 +48,11 @@ const native = () => (window as unknown as { Papupanas?: Native }).Papupanas;
 export default function AppChat() {
   const [user, setUser] = useState<User | null>(null);
   const [people, setPeople] = useState<User[]>([]);
+  const [requests, setRequests] = useState<User[]>([]);
+  const [friendsTab, setFriendsTab] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [profile, setProfile] = useState<User | null>(null);
+  const press = useRef({ timer: 0, x: 0, y: 0, fired: false });
   const [chat, setChat] = useState<User | null>(FORUM);
   const [list, setList] = useState<Msg[]>([]);
   const [text, setText] = useState("");
@@ -125,7 +130,7 @@ export default function AppChat() {
 
   const session = useCallback(async () => {
     const r = await fetch("/api/auth", { cache: "no-store", signal: AbortSignal.timeout(15000) }).catch(() => null);
-    if (r?.ok) { const d = await r.json(); setUser(d.user); setPeople(d.people ?? []); setReady(true); }
+    if (r?.ok) { const d = await r.json(); setUser(d.user); setPeople(d.people ?? []); setRequests(d.requests ?? []); setReady(true); }
     else setTimeout(session, 3000);
   }, []);
   const load = useCallback(async () => {
@@ -160,7 +165,7 @@ export default function AppChat() {
     if (!r?.ok) return setNote("No se pudo cerrar la sesión. Revisa tu conexión.");
     localStorage.removeItem("spotify");
     cache.current = {};
-    setShare(false); setList([]); setPeople([]); setUser(null); setChat(FORUM);
+    setShare(false); setList([]); setPeople([]); setRequests([]); setProfile(null); setFriendsTab(false); setUser(null); setChat(FORUM);
     setMode(""); setJoin(false); setLeaving(false); setPerfil(false); setMenu(false); setLinks(null); setText(""); setMedia(null); setNote("");
     setLogin({ name: "", email: "", password: "", birth: "" });
   }
@@ -184,17 +189,17 @@ export default function AppChat() {
     c.getContext("2d")!.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 240, 240);
     saveProfile(c.toDataURL("image/jpeg", 0.8));
   }
-  const tab = chat ? 0 : gifs ? 2 : perfil ? 3 : 1;
+  const tab = chat?.id === "foro" ? 0 : chat ? 1 : friendsTab ? 2 : gifs ? 3 : perfil ? 4 : 1;
   function go(i: number) {
     if (rec.current) stop("drop");
-    setAttach(false); setEmojis(false); setChat(i === 0 ? FORUM : null); setPerfil(i === 3); setGifs(i === 2);
+    setAttach(false); setEmojis(false); setChat(i === 0 ? FORUM : null); setPerfil(i === 4); setGifs(i === 3); setFriendsTab(i === 2); setProfile(null); setCamera(null);
     setMenu(false); setLeaving(false); setMedia(null); setNote("");
   }
   const swipe = {
     onTouchStart: (e: React.TouchEvent) => { touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; },
     onTouchEnd: (e: React.TouchEvent) => {
       const dx = e.changedTouches[0].clientX - touch.current.x, dy = e.changedTouches[0].clientY - touch.current.y;
-      if (!con && !recording && Math.abs(dx) > 80 && Math.abs(dx) > 2 * Math.abs(dy)) go(Math.max(0, Math.min(3, tab + (dx < 0 ? 1 : -1))));
+      if (!con && !recording && Math.abs(dx) > 80 && Math.abs(dx) > 2 * Math.abs(dy)) go(Math.max(0, Math.min(4, tab + (dx < 0 ? 1 : -1))));
     },
   };
   const top = (
@@ -211,9 +216,114 @@ export default function AppChat() {
     </header>
   );
   const bottom = (
-    <nav className="grid grid-cols-4 border-t border-line">
-      {["Foro", "Chats", "GIF", "Perfil"].map((label, i) => <button type="button" key={label} className={"py-4 text-lg font-bold " + (tab === i ? "text-grass" : "text-muted")} onClick={() => go(i)}>{label}</button>)}
+    <nav className="grid grid-cols-5 border-t border-line">
+      {["Foro", "Chats", "Amigos", "GIF", "Perfil"].map((label, i) => <button type="button" key={label} className={"py-4 text-sm font-bold " + (tab === i ? "text-grass" : "text-muted")} onClick={() => go(i)}>{label}{i === 2 && requests.length > 0 && ` (${requests.length})`}</button>)}
     </nav>
+  );
+  // Flecha del teléfono: primero cierra el perfil o la cámara, y luego vuelve al Foro
+  const layer = !!profile || !!camera;
+  const depth = (tab !== 0 ? 1 : 0) + (layer ? 1 : 0);
+  const back = useRef({ depth, layer, go });
+  back.current = { depth, layer, go };
+  useEffect(() => {
+    const current: number = history.state?.panas ?? 0;
+    for (let i = current + 1; i <= depth; i++) history.pushState({ ...history.state, panas: i }, "");
+    if (depth < current) history.go(depth - current);
+  }, [depth]);
+  useEffect(() => {
+    const onPop = (e: PopStateEvent) => {
+      const target: number = e.state?.panas ?? 0;
+      const now = back.current;
+      if (target >= now.depth) return;
+      if (now.layer) { if (rec.current) stop("drop"); setProfile(null); setCamera(null); }
+      if (target === 0) now.go(0);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  function openProfile(p: User) {
+    if (p.id === user?.id) return go(4);
+    setEmojis(false); setAttach(false); setProfile(p);
+  }
+  // Mantener presionado abre el perfil
+  const cancel = () => clearTimeout(press.current.timer);
+  const hold = (p: User | null) => ({
+    onTouchStart: (e: React.TouchEvent) => {
+      cancel(); press.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, fired: false, timer: window.setTimeout(() => { if (p) { press.current.fired = true; openProfile(p); } }, 500) };
+    },
+    onTouchMove: (e: React.TouchEvent) => { if (Math.hypot(e.touches[0].clientX - press.current.x, e.touches[0].clientY - press.current.y) > 10) cancel(); },
+    onTouchEnd: cancel,
+    onTouchCancel: cancel,
+    onContextMenu: (e: React.MouseEvent) => { if (p) { e.preventDefault(); cancel(); openProfile(p); } },
+    onClickCapture: (e: React.MouseEvent) => { if (press.current.fired) { press.current.fired = false; e.preventDefault(); e.stopPropagation(); } },
+  });
+  const find = (id: string, name: string): User => people.find((p) => p.id === id) ?? requests.find((p) => p.id === id) ?? { id, name };
+  async function friendship(body: object) {
+    const r = await fetch("/api/auth", { method: "PUT", body: JSON.stringify(body) }).catch(() => null);
+    if (!r?.ok) return setNote("No se pudo completar. Revisa tu conexión.");
+    setNote(""); session();
+  }
+  const mine = (id: string) => !!user?.friends?.includes(id);
+  const asked = (id: string) => requests.some((r) => r.id === id);
+  const friendButtons = (p: User) => user?.guest || p.guest ? null : asked(p.id) ? (
+    <span className="flex gap-2">
+      <button type="button" className="rounded-full bg-grass px-4 py-2 text-sm font-bold text-ink" onClick={() => friendship({ friend: p.id })}>Aceptar</button>
+      <button type="button" className="rounded-full border border-line px-4 py-2 text-sm" onClick={() => friendship({ reject: p.id })}>Rechazar</button>
+    </span>
+  ) : (
+    <button type="button" className="rounded-full border border-line px-4 py-2 text-sm" onClick={() => friendship({ friend: p.id })}>
+      {!mine(p.id) ? "Agregar" : p.added ? "Quitar de amigos" : "Cancelar solicitud"}
+    </button>
+  );
+  const person = (p: User) => (
+    <li key={p.id} className="flex select-none items-center gap-3 px-4 py-2" {...hold(p)}>
+      <button type="button" className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => openProfile(p)}><Face u={p} /><span className="truncate font-bold">{p.name}</span></button>
+      {friendButtons(p)}
+    </li>
+  );
+  const shown = profile && { ...profile, ...find(profile.id, profile.name) };
+  const sheet = shown && (
+    <div className="fixed inset-0 z-40 overflow-y-auto bg-ink p-4" onTouchStart={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()}>
+      <button type="button" className={round} aria-label="Cerrar perfil" onClick={() => setProfile(null)}>←</button>
+      <div className="mx-auto flex max-w-sm flex-col items-center gap-3 text-center">
+        <Face u={shown} big />
+        <strong className="text-2xl">{shown.name}</strong>
+        {shown.guest && <p className="text-muted text-sm">Cuenta temporal</p>}
+        <Badges p={presence[shown.id]} />
+        {info.songs[shown.id] && <p className="text-muted text-sm">Spotify: {info.songs[shown.id]}</p>}
+        <div className="flex flex-wrap justify-center gap-2">
+          {Object.entries(shown.links ?? {}).map(([k, v]) => <a key={k} href={v} className="rounded-full border border-line px-4 py-2">{k}</a>)}
+          {!Object.keys(shown.links ?? {}).length && <p className="text-muted text-sm">Sin enlaces todavía.</p>}
+        </div>
+        {friendButtons(shown)}
+        <button type="button" className="w-full rounded-full bg-grass py-3 font-bold text-ink" onClick={() => { go(1); setChat(shown); }}>Enviar mensaje</button>
+        {note && <p role="status" className="text-sm text-amber-200">{note}</p>}
+      </div>
+    </div>
+  );
+  const friends = people.filter((p) => mine(p.id) && p.added);
+  const others = people.filter((p) => !(mine(p.id) && p.added) && !asked(p.id) && !p.guest && p.name.toLowerCase().includes(search.toLowerCase()));
+  const amigos = (
+    <div>
+      <h2 className="px-4 text-3xl font-bold">Amigos</h2>
+      {user?.guest ? <p className="text-muted p-4 text-sm">Regístrate para añadir amigos.</p> : <>
+        <div className="grid grid-cols-2 gap-2 p-4">
+          {["Mis amigos", `Solicitudes (${requests.length})`].map((label, i) => <button type="button" key={i} className={"rounded-full border border-line py-2 " + (asking === (i === 1) ? "bg-grass font-bold text-ink" : "")} onClick={() => setAsking(i === 1)}>{label}</button>)}
+        </div>
+        {asking ? <>
+          <ul>{requests.map(person)}</ul>
+          {!requests.length && <p className="text-muted px-4 text-sm">No tienes solicitudes.</p>}
+        </> : <>
+          <ul>{friends.map(person)}</ul>
+          {!friends.length && <p className="text-muted px-4 text-sm">Todavía no tienes amigos añadidos.</p>}
+          <h3 className="px-4 pt-4 font-bold">Añadir personas</h3>
+          <div className="px-4 py-2"><input className={field} placeholder="Buscar" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
+          <ul>{others.map(person)}</ul>
+          {!others.length && <p className="text-muted px-4 text-sm">No hay más personas por ahora.</p>}
+        </>}
+      </>}
+    </div>
   );
   async function record(stream: MediaStream, kind: "audio" | "video") {
     const r = new MediaRecorder(stream, { audioBitsPerSecond: 32000, videoBitsPerSecond: 220000 });
@@ -318,11 +428,11 @@ export default function AppChat() {
     <main className="mx-auto flex h-dvh max-w-2xl flex-col lg:max-w-4xl" {...swipe}>
       {top}
       <div className="flex-1 overflow-y-auto">
-        {gifs ? <GifStudio /> : !perfil ? <>
+        {friendsTab ? amigos : gifs ? <GifStudio /> : !perfil ? <>
           <h2 className="px-4 text-3xl font-bold">Chats</h2>
           <div className="p-4"><input className={field} placeholder="Buscar" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
           {people.filter((p) => p.name.toLowerCase().includes(search.toLowerCase())).map((p) => (
-            <button key={p.id} className="flex w-full items-center gap-3 px-4 py-3 text-left" onClick={() => setChat(p)}>
+            <button key={p.id} className="flex w-full select-none items-center gap-3 px-4 py-3 text-left" onClick={() => setChat(p)} {...hold(p)}>
               <Face u={p} />
               <span><span className="block font-bold">{p.name}</span><Badges p={presence[p.id]} />{info.songs[p.id] && <span className="text-muted block text-xs">Spotify: {info.songs[p.id]}</span>}</span>
             </button>
@@ -364,15 +474,16 @@ export default function AppChat() {
       </div>
       {note && <p role="status" className="px-4 text-sm text-amber-200">{note}</p>}
       {bottom}
+      {sheet}
     </main>
   );
 
   return (
     <main className="mx-auto flex h-dvh max-w-2xl flex-col lg:max-w-4xl" {...swipe}>
       {con ? (
-        <header className="flex items-center gap-3 border-b border-line p-3">
+        <header className="flex select-none items-center gap-3 border-b border-line p-3" {...hold(chat)}>
           <button className={round} aria-label="Volver" onClick={() => go(1)}>←</button>
-          <Face u={chat} />
+          <button type="button" aria-label="Ver perfil" onClick={() => openProfile(chat)}><Face u={chat} /></button>
           <span><strong>{chat.name}</strong><Badges p={presence[con]} />
             {info.songs[con] && <span className="text-muted block text-xs">Spotify: {info.songs[con]}</span>}
             <span className="flex gap-3 text-xs">{Object.entries(chat.links ?? {}).map(([k, v]) => <a key={k} href={v} className="text-grass underline">{k}</a>)}</span></span>
@@ -404,8 +515,8 @@ export default function AppChat() {
           {list.map((m) => {
             const src = `/api/comments/${m.id}/image`;
             return (
-              <div key={m.id} className={"w-fit max-w-[80%] rounded-2xl px-3 py-2 " + (m.mine ? "ml-auto bg-[#1f4d2b]" : "bg-[#1b221e]")}>
-                {!m.mine && !con && <p className="text-grass text-xs">{m.name}{m.admin && " · Administrador"}</p>}
+              <div key={m.id} {...hold(!con && !m.mine && m.userId ? find(m.userId, m.name) : null)} className={(!con && !m.mine ? "select-none " : "") + "w-fit max-w-[80%] rounded-2xl px-3 py-2 " + (m.mine ? "ml-auto bg-[#1f4d2b]" : "bg-[#1b221e]")}>
+                {!m.mine && !con && <p className="text-grass text-xs" onClick={() => m.userId && openProfile(find(m.userId, m.name))}>{m.name}{m.admin && " · Administrador"}</p>}
                 {m.message.startsWith("[gif:") ? <Gif id={m.message.slice(5, -1)} /> : <p className="whitespace-pre-wrap break-words">{m.message}</p>}
                 {m.kind === "image" && <img src={src} alt="Imagen" className="max-h-64 rounded-lg" />}
                 {m.kind === "audio" && <audio src={src} controls preload="metadata" />}
@@ -471,6 +582,7 @@ export default function AppChat() {
         </div>
       )}
       {!con && bottom}
+      {sheet}
     </main>
   );
 }

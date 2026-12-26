@@ -35,7 +35,7 @@ let ready: Promise<unknown> | null = null;
 let cleaned = 0;
 export async function prepare() {
   // Si agregas tablas o columnas, cambia también esta comprobación
-  ready ??= pool.query("SELECT to_regclass('gifs') IS NOT NULL AND to_regclass('comments_chat') IS NOT NULL AS ok").then((r) => r.rows[0].ok ? null : pool.query(`
+  ready ??= pool.query("SELECT to_regclass('gifs') IS NOT NULL AND to_regclass('comments_chat') IS NOT NULL AND to_regclass('settings') IS NOT NULL AS ok").then((r) => r.rows[0].ok ? null : pool.query(`
     CREATE TABLE IF NOT EXISTS users (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text NOT NULL, email text UNIQUE NOT NULL, password text NOT NULL);
     ALTER TABLE comments ADD COLUMN IF NOT EXISTS image text, ADD COLUMN IF NOT EXISTS user_id uuid, ADD COLUMN IF NOT EXISTS to_id uuid,
       ADD COLUMN IF NOT EXISTS anon_id text, ADD COLUMN IF NOT EXISTS expires_at timestamptz, ADD COLUMN IF NOT EXISTS media_expires_at timestamptz;
@@ -48,6 +48,7 @@ export async function prepare() {
     ALTER TABLE users ADD COLUMN IF NOT EXISTS expires_at timestamptz;
     ALTER TABLE users ADD COLUMN IF NOT EXISTS discord_id text;
     CREATE TABLE IF NOT EXISTS gifs (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), owner uuid NOT NULL, image text NOT NULL, audio text, created_at timestamptz NOT NULL DEFAULT now());
+    CREATE TABLE IF NOT EXISTS settings (key text PRIMARY KEY, value text NOT NULL);
     CREATE TABLE IF NOT EXISTS notice (id int PRIMARY KEY, body text NOT NULL DEFAULT '', drive text NOT NULL DEFAULT '');
     ALTER TABLE users ADD COLUMN IF NOT EXISTS song text, ADD COLUMN IF NOT EXISTS song_at timestamptz;
     CREATE INDEX IF NOT EXISTS comments_chat ON comments (to_id, user_id, created_at DESC);
@@ -74,4 +75,7 @@ export async function getAdmin() {
 }
 export async function banned(ip: string, uid: string | null = null) {
   return !!(await pool.query("SELECT 1 FROM bans WHERE value = $1 OR value = $2", [ip, uid])).rowCount;
+}
+export async function appPaused() {
+  return (await pool.query("SELECT 1 FROM settings WHERE key = 'app_paused' AND value = '1'")).rowCount === 1;
 }

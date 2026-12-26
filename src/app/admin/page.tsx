@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 type M = { id: string; name: string; message: string; ip: string | null; userId: string | null; createdAt: string; file: boolean; admin: boolean; bot: boolean };
-type Data = { messages: M[]; users: { id: string; name: string; email: string }[]; bans: { value: string; label: string }[]; chats: { from: string; to: string; total: number }[]; mail: boolean };
+type Data = { appPaused: boolean; messages: M[]; users: { id: string; name: string; email: string }[]; bans: { value: string; label: string }[]; chats: { from: string; to: string; total: number }[]; mail: boolean };
 const btn = "rounded-md border border-line px-3 py-1 text-sm hover:border-grass";
 
 export default function Admin() {
@@ -28,6 +28,11 @@ export default function Admin() {
       {error && <p role="alert" className="text-red-300">{error}</p>}
       {data && <>
         <p>Base de datos: funcionando. Correo: {data.mail ? "configurado" : "sin configurar"}. Usuarios registrados: {data.users.length}. Bloqueos: {data.bans.length}.</p>
+        <section className="space-y-2 rounded-md border border-line p-3">
+          <h2>Aplicación móvil</h2>
+          <p role="status">{data.appPaused ? "Desactivada: los usuarios ven el aviso de pausa." : "Activada: los usuarios pueden entrar."}</p>
+          <button className={btn} onClick={() => act({ appPaused: !data.appPaused })}>{data.appPaused ? "Reactivar la app" : "Desactivar temporalmente"}</button>
+        </section>
         <div className="flex flex-wrap gap-2">
           {["Todos", "Registrados", "Anónimos", "Posibles bots"].map((f) => <button key={f} className={btn} aria-pressed={filter === f} style={filter === f ? { borderColor: "var(--color-grass)" } : undefined} onClick={() => setFilter(f)}>{f}</button>)}
           {confirming

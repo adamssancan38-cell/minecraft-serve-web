@@ -1,5 +1,5 @@
 import { pool } from "@/db";
-import { adminEmail, clientIp, getAdmin, prepare } from "@/lib/server";
+import { adminEmail, appPaused, clientIp, getAdmin, prepare } from "@/lib/server";
 export const dynamic = "force-dynamic";
 const no = (error: string, status = 403) => Response.json({ error }, { status });
 
@@ -21,7 +21,7 @@ export async function GET() {
     q(`SELECT a.name AS "from", b.name AS "to", count(*)::int AS total FROM comments c JOIN users a ON a.id = c.user_id JOIN users b ON b.id = c.to_id
       GROUP BY a.name, b.name ORDER BY total DESC LIMIT 50`),
   ]);
-  return Response.json({ messages, users, bans, chats, mail: !!(process.env.SMTP_USER && process.env.SMTP_PASS && process.env.SITE_URL) });
+  return Response.json({ appPaused: await appPaused(), messages, users, bans, chats, mail: !!(process.env.SMTP_USER && process.env.SMTP_PASS && process.env.SITE_URL) });
 }
 
 export async function POST(req: Request) {
@@ -29,6 +29,7 @@ export async function POST(req: Request) {
   const me = await getAdmin();
   if (!me) return no("Solo el administrador puede hacer esto.");
   const b = await req.json();
+  if (typeof b.appPaused === "boolean") await pool.query("INSERT INTO settings (key, value) VALUES ('app_paused', $1) ON CONFLICT (key) DO UPDATE SET value = $1", [b.appPaused ? "1" : "0"]);
   if (b.remove) await pool.query("DELETE FROM comments WHERE id = $1 AND to_id IS NULL", [b.remove]);
   if (b.clear === true) await pool.query("DELETE FROM comments WHERE to_id IS NULL");
   if (b.ban) {

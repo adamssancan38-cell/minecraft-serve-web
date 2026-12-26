@@ -1,3 +1,4 @@
+import AppGate from "@/components/AppGate";
 import VolverApp from "@/components/VolverApp";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
@@ -19,7 +20,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           rel="stylesheet"
         />
       </head>
-      <body className="bg-[#1a1a1a] text-white antialiased">{children}<VolverApp /></body>
+      <body className="bg-[#1a1a1a] text-white antialiased"><AppGate>{children}<VolverApp /></AppGate></body>
     </html>
   );
 }
