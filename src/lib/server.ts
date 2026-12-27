@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "crypto";
 import { cookies } from "next/headers";
 import { pool } from "@/db";
+import type { ServerState } from "@/lib/info";
 
 const sign = (v: string) => {
   const key = process.env.SESSION_SECRET || process.env.DATABASE_URL;
@@ -78,4 +79,10 @@ export async function banned(ip: string, uid: string | null = null) {
 }
 export async function appPaused() {
   return (await pool.query("SELECT 1 FROM settings WHERE key = 'app_paused' AND value = '1'")).rowCount === 1;
+}
+// Estado y aviso del servidor de Minecraft, guardados desde el panel
+export async function serverState() {
+  const rows = (await pool.query("SELECT key, value FROM settings WHERE key IN ('server_status', 'server_note')")).rows;
+  const get = (key: string) => rows.find((r) => r.key === key)?.value as string | undefined;
+  return { status: (get("server_status") ?? "off") as ServerState, note: get("server_note") ?? "" };
 }

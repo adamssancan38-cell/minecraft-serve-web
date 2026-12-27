@@ -1,5 +1,5 @@
 import FloatingMobs from "@/components/FloatingMobs";
-import Countdown from "@/components/Countdown";
+import Opening from "@/components/Opening";
 import CommentsSection from "@/components/CommentsSection";
 import BackgroundMusic from "@/components/BackgroundMusic";
 import BackgroundVideo from "@/components/BackgroundVideo";
@@ -91,47 +91,7 @@ export default function Home() {
         </header>
 
         {/* ========== COUNTDOWN ========== */}
-        <section className="py-12 px-4">
-          <div className="max-w-4xl mx-auto text-center">
-            <h2 className="reveal inline-block px-4 py-2 text-xl sm:text-2xl font-bold text-[#d9b25f] tracking-tight mb-4">
-              Cuenta regresiva
-            </h2>
-            <p className="inline-block px-3 py-1 text-[#E0E0E0] mb-8 text-sm">
-              Faltan para el <span className="text-[#6fbf73] font-bold">27 de Diciembre</span>
-            </p>
-            <Countdown />
-
-            {/* ===== VERSIÓN DE PRUEBA (temporal) ===== */}
-            <div
-              className="mt-10 mx-auto max-w-xl p-5 border border-[#d9b25f] text-center"
-            >
-              <p className="text-[#d9b25f] font-bold text-sm tracking-tight mb-3">
-                VERSIÓN DE PRUEBA
-              </p>
-              <p className="text-[#E0E0E0] text-sm mb-3">
-                Versión: <span className="text-[#6fbf73] font-bold">1.21.1 NeoForge</span>
-              </p>
-              <p className="text-[#BDBDBD] text-xs sm:text-sm leading-relaxed mb-4">
-                Esto es solo una versión de prueba. Todavía no es la fase final.
-                Es únicamente para los usuarios que deseen ingresar con la
-                siguiente dirección IP:
-              </p>
-              <p className="inline-block bg-[#1a1a1a] border-2 border-[#2f3a33] px-3 py-2 text-[#6fbf73] font-bold text-sm sm:text-base break-all select-all mb-4">
-                tissues-priority.tun.ply.gg
-              </p>
-              <div>
-                <a
-                  href="https://drive.google.com/drive/folders/1P6OR-Y_fRU69Ov1TB2Up1fT-3crvScEZ?usp=drive_link"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sm text-[#d9b25f] underline hover:text-[#6fbf73]"
-                >
-                  Ver los mods del servidor (Google Drive)
-                </a>
-              </div>
-            </div>
-          </div>
-        </section>
+        <Opening />
 
         {/* ========== INFORMACIÓN ========== */}
         <section className="py-12 px-4 border-y border-[#2f3a33] bg-black/30">

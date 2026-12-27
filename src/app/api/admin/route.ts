@@ -1,5 +1,6 @@
 import { pool } from "@/db";
-import { adminEmail, appPaused, clientIp, getAdmin, prepare } from "@/lib/server";
+import { STATES } from "@/lib/info";
+import { adminEmail, appPaused, clientIp, getAdmin, prepare, serverState } from "@/lib/server";
 export const dynamic = "force-dynamic";
 const no = (error: string, status = 403) => Response.json({ error }, { status });
 
@@ -23,7 +24,7 @@ export async function GET() {
   ]);
   const gifs = await q(`SELECT g.id, COALESCE(u.name, 'Cuenta eliminada') AS name, g.audio IS NOT NULL AS sound, g.created_at AS "createdAt"
     FROM gifs g LEFT JOIN users u ON u.id = g.owner WHERE g.created_at > now() - interval '2 days' ORDER BY g.created_at DESC`);
-  return Response.json({ gifs, appPaused: await appPaused(), messages, users, bans, chats, mail: !!(process.env.SMTP_USER && process.env.SMTP_PASS && process.env.SITE_URL) });
+  return Response.json({ server: await serverState(), gifs, appPaused: await appPaused(), messages, users, bans, chats, mail: !!(process.env.SMTP_USER && process.env.SMTP_PASS && process.env.SITE_URL) });
 }
 
 export async function POST(req: Request) {
@@ -32,6 +33,9 @@ export async function POST(req: Request) {
   if (!me) return no("Solo el administrador puede hacer esto.");
   const b = await req.json();
   if (typeof b.appPaused === "boolean") await pool.query("INSERT INTO settings (key, value) VALUES ('app_paused', $1) ON CONFLICT (key) DO UPDATE SET value = $1", [b.appPaused ? "1" : "0"]);
+  const save = (key: string, value: string) => pool.query("INSERT INTO settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value = $2", [key, value]);
+  if (Object.hasOwn(STATES, b.serverStatus)) await save("server_status", b.serverStatus);
+  if (typeof b.serverNote === "string") await save("server_note", b.serverNote.trim().slice(0, 300));
   if (b.removeGif) await pool.query("DELETE FROM gifs WHERE id = $1", [b.removeGif]);
   if (b.clearGifs === true) await pool.query("DELETE FROM gifs");
   if (b.remove) await pool.query("DELETE FROM comments WHERE id = $1 AND to_id IS NULL", [b.remove]);

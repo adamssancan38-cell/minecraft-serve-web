@@ -1,6 +1,8 @@
 "use client";
 import { every } from "@/lib/every";
 import { Gif, GifPicker, GifStudio } from "@/components/Gifs";
+import ServerStatus from "@/components/ServerStatus";
+import { DRIVE } from "@/lib/info";
 // Vista de chat minimalista que usa la app Android; comparte servidor y cuentas con la web
 import { useCallback, useEffect, useRef, useState } from "react";
 type Msg = { id: string; name: string; message: string; kind: string; createdAt: string; userId?: string | null; mine: boolean; admin: boolean };
@@ -211,7 +213,7 @@ export default function AppChat() {
       if (!con && !recording && Math.abs(dx) > 80 && Math.abs(dx) > 2 * Math.abs(dy)) go(Math.max(0, Math.min(4, tab + (dx < 0 ? 1 : -1))));
     },
   };
-  const top = (
+  const top = (<>
     <header className="relative flex items-center justify-between px-4 py-3">
       <h1 className="flex items-center gap-2 text-xl font-bold"><img src="/img/creeper.png" alt="" className="h-8 w-8" />Los Panas</h1>
       <button type="button" aria-label="Menú" className="px-3 text-2xl" onClick={() => { setMenu(!menu); setLeaving(false); }}>⋮</button>
@@ -223,7 +225,8 @@ export default function AppChat() {
         </div>
       )}
     </header>
-  );
+    <ServerStatus className="border-b border-line px-4 pb-2" />
+  </>);
   const bottom = (
     <nav className="grid grid-cols-5 border-t border-line">
       {["Foro", "Chats", "Amigos", "GIF", "Perfil"].map((label, i) => <button type="button" key={label} className={"py-4 text-sm font-bold " + (tab === i ? "text-grass" : "text-muted")} onClick={() => go(i)}>{label}{i === 2 && requests.length > 0 && ` (${requests.length})`}</button>)}
@@ -503,7 +506,8 @@ export default function AppChat() {
           <h2 className="px-4 pb-2 text-3xl font-bold">Foro</h2>
           <div className="space-y-1 border-b border-line bg-[#14201a] px-4 py-2 text-sm">
             <p>{info.notice.body || "La hora de apertura del servidor se anunciará aquí."}</p>
-            {info.notice.drive && <a className="text-grass underline" href={info.notice.drive}>Archivos en Drive</a>}
+            {/* El enlace anterior guardado en la base se sustituye por el nuevo */}
+            <a className="text-grass underline" href={!info.notice.drive || info.notice.drive.includes("1P6OR-Y_fRU69Ov1TB2Up1fT-3crvScEZ") ? DRIVE : info.notice.drive}>Archivos en Drive</a>
             {user.admin && (
               <details><summary>Editar aviso</summary>
                 <form className="space-y-2 pt-2" onSubmit={async (e) => { e.preventDefault(); if (await post("/api/app", { notice: form.notice, drive: form.drive })) loadInfo(); }}>

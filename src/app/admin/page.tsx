@@ -1,9 +1,10 @@
 "use client";
 import { every } from "@/lib/every";
 import { Gif } from "@/components/Gifs";
+import { STATES, type ServerState } from "@/lib/info";
 import { useCallback, useEffect, useState } from "react";
 type M = { id: string; name: string; message: string; ip: string | null; userId: string | null; createdAt: string; file: boolean; admin: boolean; bot: boolean };
-type Data = { gifs: { id: string; name: string; sound: boolean; createdAt: string }[]; appPaused: boolean; messages: M[]; users: { id: string; name: string; email: string }[]; bans: { value: string; label: string }[]; chats: { from: string; to: string; total: number }[]; mail: boolean };
+type Data = { server: { status: ServerState; note: string }; gifs: { id: string; name: string; sound: boolean; createdAt: string }[]; appPaused: boolean; messages: M[]; users: { id: string; name: string; email: string }[]; bans: { value: string; label: string }[]; chats: { from: string; to: string; total: number }[]; mail: boolean };
 const btn = "rounded-md border border-line px-3 py-1 text-sm hover:border-grass";
 
 export default function Admin() {
@@ -12,6 +13,7 @@ export default function Admin() {
   const [filter, setFilter] = useState("Todos");
   const [confirming, setConfirming] = useState(false);
   const [wiping, setWiping] = useState(false);
+  const [note, setNote] = useState<string | null>(null); // null: sin cambios por publicar
   const load = useCallback(async () => {
     const r = await fetch("/api/admin");
     const d = await r.json().catch(() => ({ error: "El servidor no respondió." }));
@@ -21,7 +23,8 @@ export default function Admin() {
   async function act(body: object) {
     const r = await fetch("/api/admin", { method: "POST", body: JSON.stringify(body) });
     if (!r.ok) return alert((await r.json().catch(() => ({}))).error || "No se pudo.");
-    load();
+    await load();
+    return true;
   }
   const shown = data?.messages.filter((m) => filter === "Todos" || (filter === "Anónimos" ? !m.userId : filter === "Registrados" ? !!m.userId : m.bot)) ?? [];
   return (
@@ -31,6 +34,23 @@ export default function Admin() {
       {error && <p role="alert" className="text-red-300">{error}</p>}
       {data && <>
         <p>Base de datos: funcionando. Correo: {data.mail ? "configurado" : "sin configurar"}. Usuarios registrados: {data.users.length}. Bloqueos: {data.bans.length}.</p>
+        <section className="space-y-2 rounded-md border border-line p-3">
+          <h2>Estado del servidor</h2>
+          <div className="flex flex-wrap gap-2">
+            {(Object.keys(STATES) as ServerState[]).map((k) => (
+              <button key={k} className={btn + " flex items-center gap-2"} aria-pressed={data.server.status === k} style={data.server.status === k ? { borderColor: "var(--color-grass)", background: "#1f4d2b" } : undefined} onClick={() => act({ serverStatus: k })}>
+                <span aria-hidden className={"h-3 w-3 rounded-full " + STATES[k].color} />{STATES[k].label}
+              </button>
+            ))}
+          </div>
+          <label className="block text-sm">Aviso: qué tiene el servidor (se ve en la web y en la app)
+            <textarea className="mt-1 w-full rounded-md border border-line bg-ink p-2" rows={3} maxLength={300} value={note ?? data.server.note} onChange={(e) => setNote(e.target.value)} />
+          </label>
+          <div className="flex gap-2">
+            <button className={btn} onClick={async () => { if (await act({ serverNote: note ?? data.server.note })) setNote(null); }}>Publicar aviso</button>
+            {data.server.note && <button className={btn} onClick={async () => { if (await act({ serverNote: "" })) setNote(null); }}>Quitar aviso</button>}
+          </div>
+        </section>
         <section className="space-y-2 rounded-md border border-line p-3">
           <h2>Aplicación móvil</h2>
           <p role="status">{data.appPaused ? "Desactivada: en la app sale el error 404. El sitio web sigue funcionando." : "Aplicación activada."}</p>

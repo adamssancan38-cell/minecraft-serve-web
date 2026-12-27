@@ -1,5 +1,6 @@
 "use client";
 
+import { OPENING } from "@/lib/info";
 import { useState, useEffect } from "react";
 
 interface TimeLeft {
@@ -10,8 +11,8 @@ interface TimeLeft {
 }
 
 function calculateTimeLeft(): TimeLeft {
-  // 27 de diciembre de 2026, 00:00 (hora de Ecuador). Al llegar se queda en 0.
-  const difference = new Date("2026-12-27T00:00:00-05:00").getTime() - Date.now();
+  // La hora de apertura está en lib/info.ts
+  const difference = OPENING - Date.now();
 
   if (difference <= 0) {
     return { days: 0, hours: 0, minutes: 0, seconds: 0 };
